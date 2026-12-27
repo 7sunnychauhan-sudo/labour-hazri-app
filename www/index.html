@@ -175,6 +175,7 @@
       </div>
       <button class="icon-btn" onclick="shiftWeek(7)">▶</button>
     </div>
+    <div id="paySummaryCard"></div>
     <div id="payList"></div>
   </div>
 
@@ -440,12 +441,25 @@ function renderPay(){
   document.getElementById('payWeekLabel').innerText = `${fmtShort(curMon)} – ${fmtShort(sat)}`;
   let wk = weekKey();
   let wp = db.payments[wk] || {};
-  document.getElementById('payList').innerHTML = db.workers.filter(w=>w.active||wp[w.id]).map(w=>{
+
+  let wkTotal = 0;
+  let wkPaid = 0;
+  let wkPending = 0;
+
+  let listHtml = db.workers.filter(w=>w.active||wp[w.id]).map(w=>{
     let c = calcWeek(w.id);
     let p = wp[w.id];
     let bal = advBalance(w.id);
     let gross = p ? p.gross : Math.round(c.days * w.rate + c.ot);
     let dueNow = gross - bal;
+
+    if(p){
+      wkTotal += p.net;
+      wkPaid += p.net;
+    } else {
+      wkTotal += dueNow;
+      wkPending += dueNow;
+    }
 
     let statusBadge = `<span class="badge badge-no">Pending</span>`;
     if(p){
@@ -476,6 +490,20 @@ function renderPay(){
       </div>
     </div>`;
   }).join('') || `<div class="card muted" style="text-align:center;padding:24px">Koi worker nahi hai.</div>`;
+
+  document.getElementById('paySummaryCard').innerHTML = `
+    <div class="card" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);border:none;">
+      <div style="text-align:center;margin-bottom:8px;">
+        <span class="muted" style="font-weight:600;color:#1e40af">Is Hafte ka Kul Payment</span>
+        <h2 style="color:var(--pri-dark);font-size:26px;font-weight:800;margin-top:2px;">₹${wkTotal}</h2>
+      </div>
+      <div class="row" style="border-top:1px solid rgba(37,99,235,0.18);padding-top:8px;font-size:13px;">
+        <span style="color:var(--grn);font-weight:700;">Paid: ₹${wkPaid}</span>
+        <span style="color:var(--red);font-weight:700;">Pending: ₹${wkPending}</span>
+      </div>
+    </div>`;
+
+  document.getElementById('payList').innerHTML = listHtml;
 }
 
 function addAdv(wid, type){
