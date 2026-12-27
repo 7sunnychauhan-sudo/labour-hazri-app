@@ -4,83 +4,193 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Labour Hazri & Payment</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
-    :root { --bg:#f4f6f9; --card:#ffffff; --pri:#1a73e8; --grn:#1e8e3e; --ylw:#f9ab00; --red:#d93025; --txt:#202124; --sub:#5f6368; --bdr:#e0e0e0; }
-    * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
-    body { background:var(--bg); color:var(--txt); padding-bottom:76px; }
-    header { background:var(--pri); color:#fff; padding:14px 16px; position:sticky; top:0; z-index:10; box-shadow:0 2px 4px rgba(0,0,0,0.12); }
-    header h1 { font-size:18px; font-weight:700; }
-    header small { opacity:0.9; font-size:12px; }
-    .container { padding:12px; max-width:600px; margin:auto; }
-    .card { background:var(--card); border-radius:12px; padding:12px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,0.08); border:1px solid var(--bdr); }
-    .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .days { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:12px; }
-    .day-btn { padding:8px 2px; border:1px solid var(--bdr); background:#fff; border-radius:8px; font-size:12px; font-weight:600; text-align:center; }
-    .day-btn.active { background:var(--pri); color:#fff; border-color:var(--pri); }
-    .att-btns { display:flex; gap:6px; margin-top:8px; }
-    .btn { padding:8px 12px; border:none; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; }
-    .btn-att { flex:1; background:#f1f3f4; color:var(--txt); border:1px solid #dadce0; }
-    .btn-att.P { background:var(--grn); color:#fff; border-color:var(--grn); }
-    .btn-att.H { background:var(--ylw); color:#000; border-color:var(--ylw); }
-    .btn-att.A { background:var(--red); color:#fff; border-color:var(--red); }
-    .btn-pri { background:var(--pri); color:#fff; }
-    .btn-grn { background:var(--grn); color:#fff; }
-    .btn-red { background:var(--red); color:#fff; }
-    .btn-wa { background:#25D366; color:#fff; }
-    .btn-out { background:#fff; border:1px solid var(--pri); color:var(--pri); }
-    input, select { width:100%; padding:10px; border:1px solid #ccc; border-radius:8px; font-size:14px; margin-top:6px; margin-bottom:8px; }
-    .badge { padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700; }
-    .badge-ok { background:#e6f4ea; color:var(--grn); }
-    .badge-no { background:#fce8e6; color:var(--red); }
-    .summary-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
-    .stat { background:#fff; border:1px solid var(--bdr); border-radius:10px; padding:10px; text-align:center; }
-    .stat h3 { font-size:18px; color:var(--pri); margin-top:2px; }
-    .stat span { font-size:11px; color:var(--sub); }
-    nav { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--bdr); display:grid; grid-template-columns:repeat(5,1fr); z-index:20; }
-    nav button { background:none; border:none; padding:10px 2px; font-size:11px; color:var(--sub); font-weight:600; }
-    nav button.active { color:var(--pri); border-top:2px solid var(--pri); }
-    .hidden { display:none; }
-    .muted { color:var(--sub); font-size:12px; }
-    .hist-item { border-bottom:1px solid #eee; padding:6px 0; font-size:13px; }
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --pri: #2563eb;
+      --pri-dark: #1d4ed8;
+      --grn: #16a34a;
+      --grn-soft: #dcfce7;
+      --ylw: #eab308;
+      --ylw-soft: #fef9c3;
+      --red: #dc2626;
+      --red-soft: #fee2e2;
+      --txt: #0f172a;
+      --sub: #64748b;
+      --bdr: #e2e8f0;
+      --shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--txt); padding-bottom: 90px; }
+
+    /* Modern Gradient Header */
+    header {
+      background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+      color: #fff;
+      padding: 18px 18px 22px;
+      border-bottom-left-radius: 22px;
+      border-bottom-right-radius: 22px;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.25);
+      position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+    header small { display: inline-block; margin-top: 3px; font-size: 11px; background: rgba(255,255,255,0.18); padding: 3px 10px; border-radius: 20px; font-weight: 500; }
+
+    .container { padding: 14px; max-width: 600px; margin: auto; }
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(226, 232, 240, 0.8);
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    /* Week Selector */
+    .week-nav { background: #fff; border-radius: 16px; padding: 10px 12px; margin-bottom: 12px; box-shadow: var(--shadow); }
+    .icon-btn {
+      width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--bdr);
+      background: #f8fafc; color: var(--pri); font-size: 14px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .icon-btn:active { background: #e2e8f0; transform: scale(0.95); }
+
+    /* Day Pills */
+    .days { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; margin-bottom: 14px; }
+    .day-btn {
+      padding: 10px 2px; border: 1px solid var(--bdr); background: #fff;
+      border-radius: 14px; font-size: 12px; font-weight: 700; text-align: center;
+      color: var(--sub); box-shadow: 0 2px 6px rgba(0,0,0,0.03); transition: 0.15s;
+    }
+    .day-btn span { display: block; font-size: 13px; margin-top: 2px; color: var(--txt); }
+    .day-btn.active {
+      background: var(--pri); color: rgba(255,255,255,0.85); border-color: var(--pri);
+      box-shadow: 0 6px 14px rgba(37, 99, 235, 0.3); transform: translateY(-2px);
+    }
+    .day-btn.active span { color: #fff; }
+
+    /* Avatar */
+    .avatar {
+      width: 38px; height: 38px; border-radius: 12px;
+      background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+      color: var(--pri-dark); font-weight: 800; font-size: 16px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+
+    /* Buttons */
+    .att-btns { display: flex; gap: 7px; margin-top: 12px; }
+    .btn {
+      padding: 10px 14px; border: none; border-radius: 12px;
+      font-size: 13px; font-weight: 700; cursor: pointer; transition: 0.15s;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn-att { flex: 1; background: #f8fafc; color: var(--txt); border: 1.5px solid var(--bdr); padding: 10px 6px; }
+    .btn-att.P { background: var(--grn); color: #fff; border-color: var(--grn); box-shadow: 0 4px 10px rgba(22,163,74,0.25); }
+    .btn-att.H { background: var(--ylw); color: #000; border-color: var(--ylw); box-shadow: 0 4px 10px rgba(234,179,8,0.25); }
+    .btn-att.A { background: var(--red); color: #fff; border-color: var(--red); box-shadow: 0 4px 10px rgba(220,38,38,0.25); }
+    .btn-pri { background: var(--pri); color: #fff; box-shadow: 0 4px 10px rgba(37,99,235,0.2); }
+    .btn-grn { background: var(--grn); color: #fff; box-shadow: 0 4px 10px rgba(22,163,74,0.2); }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-wa { background: #22c55e; color: #fff; }
+    .btn-out { background: #f8fafc; border: 1.5px solid #cbd5e1; color: var(--pri-dark); }
+
+    /* Inputs */
+    input, select {
+      width: 100%; padding: 12px 14px; border: 1.5px solid var(--bdr);
+      border-radius: 12px; font-size: 14px; margin-top: 6px; margin-bottom: 10px;
+      background: #f8fafc; color: var(--txt); outline: none;
+    }
+    input:focus, select:focus { border-color: var(--pri); background: #fff; }
+
+    /* Badges & Stats */
+    .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+    .badge-ok { background: var(--grn-soft); color: var(--grn); }
+    .badge-no { background: var(--red-soft); color: var(--red); }
+    .summary-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px;
+    }
+    .sum-pill { padding: 10px; border-radius: 14px; text-align: center; font-weight: 700; font-size: 12px; }
+    .sum-pill b { display: block; font-size: 18px; margin-bottom: 1px; }
+    .sum-p { background: var(--grn-soft); color: var(--grn); }
+    .sum-h { background: var(--ylw-soft); color: #854d0e; }
+    .sum-a { background: var(--red-soft); color: var(--red); }
+
+    .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .stat { background: #fff; border: 1px solid var(--bdr); border-radius: 16px; padding: 14px; text-align: center; box-shadow: var(--shadow); }
+    .stat h3 { font-size: 20px; color: var(--pri); margin-top: 4px; font-weight: 800; }
+    .stat span { font-size: 11px; color: var(--sub); font-weight: 600; }
+
+    /* Modern Bottom Navigation */
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--bdr);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px 10px; z-index: 20;
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+    }
+    nav button {
+      background: none; border: none; padding: 6px 2px;
+      font-size: 11px; color: var(--sub); font-weight: 600;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+    }
+    nav button .ico {
+      font-size: 18px; padding: 4px 14px; border-radius: 20px; transition: 0.2s;
+    }
+    nav button.active { color: var(--pri); font-weight: 800; }
+    nav button.active .ico { background: #dbeafe; }
+
+    .hidden { display: none; }
+    .muted { color: var(--sub); font-size: 12px; }
+    .hist-item { border-bottom: 1px solid #f1f5f9; padding: 9px 0; font-size: 13px; }
+    .hist-item:last-child { border-bottom: none; }
+    h4 { font-size: 15px; font-weight: 800; margin-bottom: 8px; color: var(--txt); }
   </style>
 </head>
 <body>
 
 <header>
   <h1>Labour Hazri & Payment</h1>
-  <small id="hdrSub">Offline Register • Backup Ready</small>
+  <small id="hdrSub">● Offline Register • File Backup Ready</small>
 </header>
 
 <div class="container">
   <!-- 1. HAZRI TAB -->
   <div id="tab-hazri">
-    <div class="card row">
-      <button class="btn btn-out" onclick="shiftWeek(-7)">◀</button>
+    <div class="week-nav row">
+      <button class="icon-btn" onclick="shiftWeek(-7)">◀</button>
       <div style="text-align:center">
-        <b id="weekLabel"></b><br><span class="muted">Mon to Sat</span>
+        <b id="weekLabel" style="font-size:15px"></b><br><span class="muted">Mon – Sat</span>
       </div>
-      <button class="btn btn-out" onclick="shiftWeek(7)">▶</button>
+      <button class="icon-btn" onclick="shiftWeek(7)">▶</button>
     </div>
     <div class="days" id="dayButtons"></div>
     <div id="hazriList"></div>
-    <div class="card" id="hazriSummary" style="text-align:center;font-weight:600;font-size:13px;"></div>
+    <div id="hazriSummary"></div>
   </div>
 
   <!-- 2. PAYMENT TAB -->
   <div id="tab-pay" class="hidden">
-    <div class="card row">
-      <button class="btn btn-out" onclick="shiftWeek(-7)">◀</button>
-      <div style="text-align:center"><b id="payWeekLabel"></b><br><span class="muted">Saturday Payment</span></div>
-      <button class="btn btn-out" onclick="shiftWeek(7)">▶</button>
+    <div class="week-nav row">
+      <button class="icon-btn" onclick="shiftWeek(-7)">◀</button>
+      <div style="text-align:center">
+        <b id="payWeekLabel" style="font-size:15px"></b><br><span class="muted">Saturday Payment</span>
+      </div>
+      <button class="icon-btn" onclick="shiftWeek(7)">▶</button>
     </div>
     <div id="payList"></div>
   </div>
 
   <!-- 3. ADVANCE TAB -->
   <div id="tab-adv" class="hidden">
-    <div class="card" style="background:#e8f0fe;text-align:center">
-      <span class="muted">Sabhi Workers ka Kul Baaki Advance</span>
-      <h2 id="totalAdvBal" style="color:var(--red);margin-top:4px;">₹0</h2>
+    <div class="card" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);text-align:center;border:none;">
+      <span class="muted" style="font-weight:600;color:#1e40af">Sabhi Workers ka Kul Baaki Advance</span>
+      <h2 id="totalAdvBal" style="color:var(--red);margin-top:4px;font-size:28px;font-weight:800">₹0</h2>
     </div>
     <div id="advList"></div>
   </div>
@@ -88,13 +198,13 @@
   <!-- 4. MONTHLY REPORT TAB -->
   <div id="tab-rep" class="hidden">
     <div class="card">
-      <label class="muted">Mahina Chunein:</label>
+      <label class="muted" style="font-weight:600">Mahina Chunein:</label>
       <input type="month" id="repMonth" onchange="renderReport()" />
       <button class="btn btn-pri" style="width:100%" onclick="exportCSV()">📄 Excel / CSV Report Download Karein</button>
     </div>
     <div class="summary-grid" id="repStats"></div>
     <div class="card">
-      <h4 style="margin-bottom:8px">Worker-wise Mahine ka Hisaab</h4>
+      <h4>Worker-wise Mahine ka Hisaab</h4>
       <div id="repWorkerList"></div>
     </div>
   </div>
@@ -109,10 +219,11 @@
       <button class="btn btn-grn" style="width:100%" onclick="addWorker()">+ Add Worker</button>
     </div>
     <div class="card">
-      <h4>Mobile Format Protection (Backup & Restore)</h4>
-      <p class="muted" style="margin:6px 0">Backup file Downloads mein save hogi. Ise Google Drive/WhatsApp par rakh dein.</p>
+      <h4>Backup & Restore (Documents Folder)</h4>
+      <p class="muted" style="margin-bottom:10px">Files seedha phone ke <b>Documents</b> folder mein save hongi.</p>
       <button class="btn btn-pri" style="width:100%;margin-bottom:8px" onclick="downloadBackup()">📤 Backup Save Karein (.json)</button>
-      <label class="muted">Purana Backup Restore Karein:</label>
+      <button class="btn btn-grn" style="width:100%;margin-bottom:12px" onclick="exportExcelBackup()">📊 Excel Backup Save Karein (.xlsx)</button>
+      <label class="muted" style="font-weight:600">Purana Backup Restore Karein (.json):</label>
       <input type="file" accept=".json" onchange="restoreBackup(event)" />
     </div>
     <div class="card">
@@ -123,11 +234,11 @@
 </div>
 
 <nav>
-  <button class="active" onclick="showTab('hazri',this)">📋<br>Hazri</button>
-  <button onclick="showTab('pay',this)">💰<br>Payment</button>
-  <button onclick="showTab('adv',this)">📒<br>Advance</button>
-  <button onclick="showTab('rep',this)">📊<br>Report</button>
-  <button onclick="showTab('set',this)">⚙️<br>Backup</button>
+  <button class="active" onclick="showTab('hazri',this)"><span class="ico">📋</span>Hazri</button>
+  <button onclick="showTab('pay',this)"><span class="ico">💰</span>Payment</button>
+  <button onclick="showTab('adv',this)"><span class="ico">📒</span>Advance</button>
+  <button onclick="showTab('rep',this)"><span class="ico">📊</span>Report</button>
+  <button onclick="showTab('set',this)"><span class="ico">⚙️</span>Backup</button>
 </nav>
 
 <script>
@@ -200,7 +311,7 @@ function renderHazri(){
   let sat = getDayDate(5);
   document.getElementById('weekLabel').innerText = `${fmtShort(curMon)} – ${fmtShort(sat)}`;
   let dbEl = document.getElementById('dayButtons');
-  dbEl.innerHTML = dayNames.map((dn,i)=>`<button class="day-btn ${i===selDayIdx?'active':''}" onclick="selDayIdx=${i};renderHazri()">${dn}<br><span style="font-size:10px;font-weight:400">${getDayDate(i).getDate()}</span></button>`).join('');
+  dbEl.innerHTML = dayNames.map((dn,i)=>`<button class="day-btn ${i===selDayIdx?'active':''}" onclick="selDayIdx=${i};renderHazri()">${dn}<span>${getDayDate(i).getDate()}</span></button>`).join('');
   let dk = fmtISO(getDayDate(selDayIdx));
   let dayAtt = db.attendance[dk] || {};
   let dayOT = db.overtime[dk] || {};
@@ -211,16 +322,30 @@ function renderHazri(){
     if(st==='P') p++; else if(st==='H') h++; else if(st==='A') a++;
     let ot = dayOT[w.id] || 0;
     return `<div class="card">
-      <div class="row"><b>${w.name}</b><span class="muted">₹${w.rate}/din ${ot?`| OT ₹${ot}`:''}</span></div>
+      <div class="row">
+        <div class="row" style="justify-content:flex-start">
+          <div class="avatar">${w.name.charAt(0).toUpperCase()}</div>
+          <div>
+            <b style="font-size:15px">${w.name}</b><br>
+            <span class="muted">₹${w.rate}/din ${ot?`• <b style="color:var(--pri)">OT ₹${ot}</b>`:''}</span>
+          </div>
+        </div>
+        ${st ? `<span class="badge ${st==='A'?'badge-no':'badge-ok'}">${st==='P'?'Present':st==='H'?'Half':'Absent'}</span>` : ''}
+      </div>
       <div class="att-btns">
-        <button class="btn btn-att ${st==='P'?'P':''}" onclick="setAtt('${w.id}','P')">P (Full)</button>
-        <button class="btn btn-att ${st==='H'?'H':''}" onclick="setAtt('${w.id}','H')">H (Half)</button>
-        <button class="btn btn-att ${st==='A'?'A':''}" onclick="setAtt('${w.id}','A')">A (Absent)</button>
+        <button class="btn btn-att ${st==='P'?'P':''}" onclick="setAtt('${w.id}','P')">Full (P)</button>
+        <button class="btn btn-att ${st==='H'?'H':''}" onclick="setAtt('${w.id}','H')">Half (H)</button>
+        <button class="btn btn-att ${st==='A'?'A':''}" onclick="setAtt('${w.id}','A')">Absent (A)</button>
         <button class="btn btn-out" onclick="addOT('${w.id}')">+OT</button>
       </div>
     </div>`;
-  }).join('') : `<div class="card muted" style="text-align:center">Pehle Backup/Settings tab se labour add karein.</div>`;
-  document.getElementById('hazriSummary').innerText = `Aaj (${dayNames[selDayIdx]}): ${p} Present | ${h} Half | ${a} Absent`;
+  }).join('') : `<div class="card muted" style="text-align:center;padding:24px">Pehle Backup tab se labour add karein.</div>`;
+  document.getElementById('hazriSummary').innerHTML = `
+    <div class="summary-bar">
+      <div class="sum-pill sum-p"><b>${p}</b>Present</div>
+      <div class="sum-pill sum-h"><b>${h}</b>Half</div>
+      <div class="sum-pill sum-a"><b>${a}</b>Absent</div>
+    </div>`;
 }
 
 function calcWeek(wid){
@@ -278,19 +403,22 @@ function renderPay(){
     let gross = p ? p.gross : Math.round(c.days * w.rate + c.ot);
     return `<div class="card">
       <div class="row">
-        <b>${w.name}</b>
+        <div class="row" style="justify-content:flex-start">
+          <div class="avatar">${w.name.charAt(0).toUpperCase()}</div>
+          <b>${w.name}</b>
+        </div>
         ${p ? `<span class="badge badge-ok">Paid ✅ (${p.mode})</span>` : `<span class="badge badge-no">Pending</span>`}
       </div>
-      <p class="muted" style="margin:6px 0">${c.full} Full, ${c.half} Half, ${c.abs} Abs (${c.days} din) • Rate ₹${w.rate} • OT ₹${c.ot}</p>
-      <div class="row" style="margin-top:6px">
-        <b style="font-size:16px">₹${p ? p.net : gross} ${p && p.advCut ? `<span class="muted">(Adv cut ₹${p.advCut})</span>`:''}</b>
+      <p class="muted" style="margin:10px 0 8px">${c.full} Full, ${c.half} Half, ${c.abs} Abs (${c.days} din) • Rate ₹${w.rate} • OT ₹${c.ot}</p>
+      <div class="row" style="padding-top:8px;border-top:1px solid #f1f5f9">
+        <b style="font-size:18px;color:var(--txt)">₹${p ? p.net : gross} ${p && p.advCut ? `<span class="muted" style="font-weight:500">(Cut ₹${p.advCut})</span>`:''}</b>
         <div style="display:flex;gap:6px">
           <button class="btn btn-wa" onclick="sendWA('${w.id}')">WA</button>
           ${!p ? `<button class="btn btn-grn" onclick="payWorker('${w.id}')">Pay</button>` : ''}
         </div>
       </div>
     </div>`;
-  }).join('') || `<div class="card muted" style="text-align:center">Koi worker nahi hai.</div>`;
+  }).join('') || `<div class="card muted" style="text-align:center;padding:24px">Koi worker nahi hai.</div>`;
 }
 
 function addAdv(wid, type){
@@ -308,16 +436,22 @@ function renderAdv(){
     total += bal;
     let hist = db.advances.filter(a=>a.wid===w.id).slice().reverse().slice(0,5);
     return `<div class="card">
-      <div class="row"><b>${w.name}</b><b style="color:${bal>0?'var(--red)':'var(--grn)'}">Baaki: ₹${bal}</b></div>
-      <div class="row" style="margin-top:8px">
+      <div class="row">
+        <div class="row" style="justify-content:flex-start">
+          <div class="avatar">${w.name.charAt(0).toUpperCase()}</div>
+          <b>${w.name}</b>
+        </div>
+        <b style="color:${bal>0?'var(--red)':'var(--grn)'};font-size:15px">₹${bal}</b>
+      </div>
+      <div class="row" style="margin-top:10px">
         <button class="btn btn-red" style="flex:1" onclick="addAdv('${w.id}','given')">➖ Advance Diya</button>
         <button class="btn btn-grn" style="flex:1" onclick="addAdv('${w.id}','paid')">➕ Jama Hua</button>
       </div>
-      ${hist.length ? `<div style="margin-top:8px">${hist.map(h=>`<div class="hist-item row"><span>${h.date} • ${h.note}</span><b style="color:${h.type==='given'?'var(--red)':'var(--grn)'}">${h.type==='given'?'-':'+'}₹${h.amt}</b></div>`).join('')}</div>`:''}
+      ${hist.length ? `<div style="margin-top:10px;border-top:1px solid #f1f5f9;padding-top:4px">${hist.map(h=>`<div class="hist-item row"><span>${h.date} • ${h.note}</span><b style="color:${h.type==='given'?'var(--red)':'var(--grn)'}">${h.type==='given'?'-':'+'}₹${h.amt}</b></div>`).join('')}</div>`:''}
     </div>`;
   }).join('');
   document.getElementById('totalAdvBal').innerText = `₹${total}`;
-  document.getElementById('advList').innerHTML = html || `<div class="card muted" style="text-align:center">Koi worker nahi hai.</div>`;
+  document.getElementById('advList').innerHTML = html || `<div class="card muted" style="text-align:center;padding:24px">Koi worker nahi hai.</div>`;
 }
 
 function renderReport(){
@@ -371,30 +505,87 @@ function exportCSV(){
   a.click();
 }
 
-function downloadBackup(){
+async function downloadBackup() {
   const data = JSON.stringify(db, null, 2);
-  if (navigator.share) {
-    const file = new File([data], `labour_backup_${fmtISO(new Date())}.json`, { type: 'application/json' });
-    navigator.share({ title: 'Labour Backup', files: [file] }).catch(() => {
-      copyBackupFallback(data);
-    });
-  } else {
-    copyBackupFallback(data);
+  const fileName = `labour_backup_${fmtISO(new Date())}.json`;
+
+  try {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
+      const { Filesystem } = window.Capacitor.Plugins;
+      await Filesystem.writeFile({
+        path: fileName,
+        data: data,
+        directory: 'DOCUMENTS',
+        encoding: 'utf8'
+      });
+      alert(`Backup file save ho gayi hai!\n\nPath: File Manager > Documents > ${fileName}`);
+      return;
+    }
+  } catch (e) {
+    console.log('Filesystem error:', e);
   }
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  a.download = fileName;
+  a.click();
 }
 
-function copyBackupFallback(data){
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(data).then(() => {
-      alert('Backup Copy ho gaya hai!\nAb ise apne WhatsApp (Self chat) ya Notes mein Paste karke save kar lein.');
-    }).catch(() => {
-      prompt('Is text ko Select All karke Copy kar lein:', data);
-    });
-  } else {
-    prompt('Is text ko Select All karke Copy kar lein:', data);
+async function exportExcelBackup() {
+  if (typeof XLSX === 'undefined') {
+    alert('Excel file banane ke liye pehli baar phone ka internet on rakhein.');
+    return;
   }
-}
 
+  const wb = XLSX.utils.book_new();
+  const wMap = Object.fromEntries(db.workers.map(w => [w.id, w.name]));
+
+  const wsW = XLSX.utils.json_to_sheet(db.workers.map(w => ({
+    Naam: w.name, Rate: w.rate, Phone: w.phone || '', Status: w.active ? 'Active' : 'Inactive'
+  })));
+  XLSX.utils.book_append_sheet(wb, wsW, 'Workers');
+
+  const attRows = [];
+  Object.entries(db.attendance).forEach(([date, obj]) => {
+    Object.entries(obj).forEach(([wid, st]) => {
+      attRows.push({ Date: date, Worker: wMap[wid] || wid, Hazri: st, Overtime: (db.overtime[date] || {})[wid] || 0 });
+    });
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attRows.length ? attRows : [{ Info: 'No data' }]), 'Attendance');
+
+  const payRows = [];
+  Object.values(db.payments).forEach(wk => {
+    Object.entries(wk).forEach(([wid, p]) => {
+      payRows.push({ Date: p.date, Worker: wMap[wid] || wid, Days: p.days, Rate: p.rate, OT: p.ot, Gross: p.gross, AdvanceCut: p.advCut, NetPaid: p.net, Mode: p.mode });
+    });
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(payRows.length ? payRows : [{ Info: 'No data' }]), 'Payments');
+
+  const advRows = db.advances.map(a => ({
+    Date: a.date, Worker: wMap[a.wid] || a.wid, Type: a.type === 'given' ? 'Diya' : 'Jama', Amount: a.amt, Note: a.note || ''
+  }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(advRows.length ? advRows : [{ Info: 'No data' }]), 'Advances');
+
+  const fileName = `Labour_Excel_${fmtISO(new Date())}.xlsx`;
+
+  try {
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
+      const { Filesystem } = window.Capacitor.Plugins;
+      const base64Data = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+      await Filesystem.writeFile({
+        path: fileName,
+        data: base64Data,
+        directory: 'DOCUMENTS'
+      });
+      alert(`Clean Excel file save ho gayi hai!\n\nPath: File Manager > Documents > ${fileName}`);
+      return;
+    }
+  } catch (e) {
+    console.log('Excel save error:', e);
+  }
+
+  XLSX.writeFile(wb, fileName);
+}
 
 function restoreBackup(e){
   let f = e.target.files[0]; if(!f) return;
@@ -409,8 +600,11 @@ function restoreBackup(e){
 function renderSet(){
   document.getElementById('workerManageList').innerHTML = db.workers.map(w=>`
     <div class="hist-item row">
-      <div><b>${w.name}</b><br><span class="muted">₹${w.rate}/din ${w.phone?'• '+w.phone:''}</span></div>
-      <button class="btn ${w.active?'btn-out':'btn-grn'}" onclick="toggleWorker('${w.id}')">${w.active?'Inactive Karein':'Active Karein'}</button>
+      <div class="row" style="justify-content:flex-start">
+        <div class="avatar">${w.name.charAt(0).toUpperCase()}</div>
+        <div><b>${w.name}</b><br><span class="muted">₹${w.rate}/din ${w.phone?'• '+w.phone:''}</span></div>
+      </div>
+      <button class="btn ${w.active?'btn-out':'btn-grn'}" onclick="toggleWorker('${w.id}')">${w.active?'Inactive':'Active'}</button>
     </div>
   `).join('') || `<p class="muted">Abhi koi labour add nahi hai.</p>`;
 }
