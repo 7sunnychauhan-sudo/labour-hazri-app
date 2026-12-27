@@ -372,11 +372,29 @@ function exportCSV(){
 }
 
 function downloadBackup(){
-  let a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));
-  a.download = `labour_backup_${fmtISO(new Date())}.json`;
-  a.click();
+  const data = JSON.stringify(db, null, 2);
+  if (navigator.share) {
+    const file = new File([data], `labour_backup_${fmtISO(new Date())}.json`, { type: 'application/json' });
+    navigator.share({ title: 'Labour Backup', files: [file] }).catch(() => {
+      copyBackupFallback(data);
+    });
+  } else {
+    copyBackupFallback(data);
+  }
 }
+
+function copyBackupFallback(data){
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(data).then(() => {
+      alert('Backup Copy ho gaya hai!\nAb ise apne WhatsApp (Self chat) ya Notes mein Paste karke save kar lein.');
+    }).catch(() => {
+      prompt('Is text ko Select All karke Copy kar lein:', data);
+    });
+  } else {
+    prompt('Is text ko Select All karke Copy kar lein:', data);
+  }
+}
+
 
 function restoreBackup(e){
   let f = e.target.files[0]; if(!f) return;
