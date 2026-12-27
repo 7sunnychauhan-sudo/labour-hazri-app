@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Labour Hazri & Payment</title>
+  <style>
+    :root { --bg:#f4f6f9; --card:#ffffff; --pri:#1a73e8; --grn:#1e8e3e; --ylw:#f9ab00; --red:#d93025; --txt:#202124; --sub:#5f6368; --bdr:#e0e0e0; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
+    body { background:var(--bg); color:var(--txt); padding-bottom:76px; }
+    header { background:var(--pri); color:#fff; padding:14px 16px; position:sticky; top:0; z-index:10; box-shadow:0 2px 4px rgba(0,0,0,0.12); }
+    header h1 { font-size:18px; font-weight:700; }
+    header small { opacity:0.9; font-size:12px; }
+    .container { padding:12px; max-width:600px; margin:auto; }
+    .card { background:var(--card); border-radius:12px; padding:12px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,0.08); border:1px solid var(--bdr); }
+    .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .days { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:12px; }
+    .day-btn { padding:8px 2px; border:1px solid var(--bdr); background:#fff; border-radius:8px; font-size:12px; font-weight:600; text-align:center; }
+    .day-btn.active { background:var(--pri); color:#fff; border-color:var(--pri); }
+    .att-btns { display:flex; gap:6px; margin-top:8px; }
+    .btn { padding:8px 12px; border:none; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; }
+    .btn-att { flex:1; background:#f1f3f4; color:var(--txt); border:1px solid #dadce0; }
+    .btn-att.P { background:var(--grn); color:#fff; border-color:var(--grn); }
+    .btn-att.H { background:var(--ylw); color:#000; border-color:var(--ylw); }
+    .btn-att.A { background:var(--red); color:#fff; border-color:var(--red); }
+    .btn-pri { background:var(--pri); color:#fff; }
+    .btn-grn { background:var(--grn); color:#fff; }
+    .btn-red { background:var(--red); color:#fff; }
+    .btn-wa { background:#25D366; color:#fff; }
+    .btn-out { background:#fff; border:1px solid var(--pri); color:var(--pri); }
+    input, select { width:100%; padding:10px; border:1px solid #ccc; border-radius:8px; font-size:14px; margin-top:6px; margin-bottom:8px; }
+    .badge { padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700; }
+    .badge-ok { background:#e6f4ea; color:var(--grn); }
+    .badge-no { background:#fce8e6; color:var(--red); }
+    .summary-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+    .stat { background:#fff; border:1px solid var(--bdr); border-radius:10px; padding:10px; text-align:center; }
+    .stat h3 { font-size:18px; color:var(--pri); margin-top:2px; }
+    .stat span { font-size:11px; color:var(--sub); }
+    nav { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--bdr); display:grid; grid-template-columns:repeat(5,1fr); z-index:20; }
+    nav button { background:none; border:none; padding:10px 2px; font-size:11px; color:var(--sub); font-weight:600; }
+    nav button.active { color:var(--pri); border-top:2px solid var(--pri); }
+    .hidden { display:none; }
+    .muted { color:var(--sub); font-size:12px; }
+    .hist-item { border-bottom:1px solid #eee; padding:6px 0; font-size:13px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Labour Hazri & Payment</h1>
+  <small id="hdrSub">Offline Register • Backup Ready</small>
+</header>
+
+<div class="container">
+  <!-- 1. HAZRI TAB -->
+  <div id="tab-hazri">
+    <div class="card row">
+      <button class="btn btn-out" onclick="shiftWeek(-7)">◀</button>
+      <div style="text-align:center">
+        <b id="weekLabel"></b><br><span class="muted">Mon to Sat</span>
+      </div>
+      <button class="btn btn-out" onclick="shiftWeek(7)">▶</button>
+    </div>
+    <div class="days" id="dayButtons"></div>
+    <div id="hazriList"></div>
+    <div class="card" id="hazriSummary" style="text-align:center;font-weight:600;font-size:13px;"></div>
+  </div>
+
+  <!-- 2. PAYMENT TAB -->
+  <div id="tab-pay" class="hidden">
+    <div class="card row">
+      <button class="btn btn-out" onclick="shiftWeek(-7)">◀</button>
+      <div style="text-align:center"><b id="payWeekLabel"></b><br><span class="muted">Saturday Payment</span></div>
+      <button class="btn btn-out" onclick="shiftWeek(7)">▶</button>
+    </div>
+    <div id="payList"></div>
+  </div>
+
+  <!-- 3. ADVANCE TAB -->
+  <div id="tab-adv" class="hidden">
+    <div class="card" style="background:#e8f0fe;text-align:center">
+      <span class="muted">Sabhi Workers ka Kul Baaki Advance</span>
+      <h2 id="totalAdvBal" style="color:var(--red);margin-top:4px;">₹0</h2>
+    </div>
+    <div id="advList"></div>
+  </div>
+
+  <!-- 4. MONTHLY REPORT TAB -->
+  <div id="tab-rep" class="hidden">
+    <div class="card">
+      <label class="muted">Mahina Chunein:</label>
+      <input type="month" id="repMonth" onchange="renderReport()" />
+      <button class="btn btn-pri" style="width:100%" onclick="exportCSV()">📄 Excel / CSV Report Download Karein</button>
+    </div>
+    <div class="summary-grid" id="repStats"></div>
+    <div class="card">
+      <h4 style="margin-bottom:8px">Worker-wise Mahine ka Hisaab</h4>
+      <div id="repWorkerList"></div>
+    </div>
+  </div>
+
+  <!-- 5. SETTINGS & BACKUP TAB -->
+  <div id="tab-set" class="hidden">
+    <div class="card">
+      <h4>Naya Labour Add Karein</h4>
+      <input type="text" id="wName" placeholder="Labour ka Naam" />
+      <input type="number" id="wRate" placeholder="Daily Rate (₹)" />
+      <input type="tel" id="wPhone" placeholder="Mobile / WhatsApp No. (Optional)" />
+      <button class="btn btn-grn" style="width:100%" onclick="addWorker()">+ Add Worker</button>
+    </div>
+    <div class="card">
+      <h4>Mobile Format Protection (Backup & Restore)</h4>
+      <p class="muted" style="margin:6px 0">Backup file Downloads mein save hogi. Ise Google Drive/WhatsApp par rakh dein.</p>
+      <button class="btn btn-pri" style="width:100%;margin-bottom:8px" onclick="downloadBackup()">📤 Backup Save Karein (.json)</button>
+      <label class="muted">Purana Backup Restore Karein:</label>
+      <input type="file" accept=".json" onchange="restoreBackup(event)" />
+    </div>
+    <div class="card">
+      <h4>Sabhi Workers</h4>
+      <div id="workerManageList"></div>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <button class="active" onclick="showTab('hazri',this)">📋<br>Hazri</button>
+  <button onclick="showTab('pay',this)">💰<br>Payment</button>
+  <button onclick="showTab('adv',this)">📒<br>Advance</button>
+  <button onclick="showTab('rep',this)">📊<br>Report</button>
+  <button onclick="showTab('set',this)">⚙️<br>Backup</button>
+</nav>
+
+<script>
+const DB_KEY = 'labour_hazri_db_v1';
+let db = JSON.parse(localStorage.getItem(DB_KEY)) || { workers:[], attendance:{}, overtime:{}, payments:{}, advances:[] };
+function save(){ localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+
+function getMonday(d){
+  d = new Date(d);
+  let day = d.getDay();
+  let diff = d.getDate() - day + (day === 0 ? -6 : 1);
+  return new Date(d.setDate(diff));
+}
+let curMon = getMonday(new Date());
+let selDayIdx = Math.min(5, Math.max(0, new Date().getDay()-1));
+const dayNames = ['Mon','Tue','Wed','Thu','Fri','Sat'];
+
+function fmtISO(d){ return d.toISOString().slice(0,10); }
+function fmtShort(d){ return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short'}); }
+function weekKey(){ return fmtISO(curMon); }
+function getDayDate(idx){ let d = new Date(curMon); d.setDate(d.getDate()+idx); return d; }
+
+function shiftWeek(days){ curMon.setDate(curMon.getDate()+days); renderAll(); }
+
+function showTab(id, btn){
+  ['hazri','pay','adv','rep','set'].forEach(t => document.getElementById('tab-'+t).classList.add('hidden'));
+  document.getElementById('tab-'+id).classList.remove('hidden');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderAll();
+}
+
+function addWorker(){
+  let n = document.getElementById('wName').value.trim();
+  let r = Number(document.getElementById('wRate').value);
+  let p = document.getElementById('wPhone').value.trim();
+  if(!n || !r){ alert('Naam aur Daily Rate daalein'); return; }
+  db.workers.push({ id: 'w'+Date.now(), name:n, rate:r, phone:p, active:true });
+  document.getElementById('wName').value='';
+  document.getElementById('wRate').value='';
+  document.getElementById('wPhone').value='';
+  save(); renderAll();
+}
+
+function toggleWorker(id){
+  let w = db.workers.find(x=>x.id===id);
+  if(w){ w.active = !w.active; save(); renderAll(); }
+}
+
+function setAtt(wid, status){
+  let dk = fmtISO(getDayDate(selDayIdx));
+  if(!db.attendance[dk]) db.attendance[dk]={};
+  db.attendance[dk][wid] = status;
+  save(); renderHazri();
+}
+
+function addOT(wid){
+  let dk = fmtISO(getDayDate(selDayIdx));
+  if(!db.overtime[dk]) db.overtime[dk]={};
+  let cur = db.overtime[dk][wid] || 0;
+  let val = prompt('Aaj ka Overtime amount (₹) daalein:', cur);
+  if(val !== null){ db.overtime[dk][wid] = Number(val)||0; save(); renderHazri(); }
+}
+
+function advBalance(wid){
+  return db.advances.filter(a=>a.wid===wid).reduce((s,a)=> s + (a.type==='given' ? a.amt : -a.amt), 0);
+}
+
+function renderHazri(){
+  let sat = getDayDate(5);
+  document.getElementById('weekLabel').innerText = `${fmtShort(curMon)} – ${fmtShort(sat)}`;
+  let dbEl = document.getElementById('dayButtons');
+  dbEl.innerHTML = dayNames.map((dn,i)=>`<button class="day-btn ${i===selDayIdx?'active':''}" onclick="selDayIdx=${i};renderHazri()">${dn}<br><span style="font-size:10px;font-weight:400">${getDayDate(i).getDate()}</span></button>`).join('');
+  let dk = fmtISO(getDayDate(selDayIdx));
+  let dayAtt = db.attendance[dk] || {};
+  let dayOT = db.overtime[dk] || {};
+  let active = db.workers.filter(w=>w.active);
+  let p=0, h=0, a=0;
+  document.getElementById('hazriList').innerHTML = active.length ? active.map(w=>{
+    let st = dayAtt[w.id] || '';
+    if(st==='P') p++; else if(st==='H') h++; else if(st==='A') a++;
+    let ot = dayOT[w.id] || 0;
+    return `<div class="card">
+      <div class="row"><b>${w.name}</b><span class="muted">₹${w.rate}/din ${ot?`| OT ₹${ot}`:''}</span></div>
+      <div class="att-btns">
+        <button class="btn btn-att ${st==='P'?'P':''}" onclick="setAtt('${w.id}','P')">P (Full)</button>
+        <button class="btn btn-att ${st==='H'?'H':''}" onclick="setAtt('${w.id}','H')">H (Half)</button>
+        <button class="btn btn-att ${st==='A'?'A':''}" onclick="setAtt('${w.id}','A')">A (Absent)</button>
+        <button class="btn btn-out" onclick="addOT('${w.id}')">+OT</button>
+      </div>
+    </div>`;
+  }).join('') : `<div class="card muted" style="text-align:center">Pehle Backup/Settings tab se labour add karein.</div>`;
+  document.getElementById('hazriSummary').innerText = `Aaj (${dayNames[selDayIdx]}): ${p} Present | ${h} Half | ${a} Absent`;
+}
+
+function calcWeek(wid){
+  let full=0, half=0, abs=0, ot=0;
+  for(let i=0;i<6;i++){
+    let dk = fmtISO(getDayDate(i));
+    let st = (db.attendance[dk]||{})[wid];
+    if(st==='P') full++; else if(st==='H') half++; else if(st==='A') abs++;
+    ot += Number((db.overtime[dk]||{})[wid]||0);
+  }
+  return { full, half, abs, days: full + half*0.5, ot };
+}
+
+function payWorker(wid){
+  let w = db.workers.find(x=>x.id===wid);
+  let wk = weekKey();
+  let c = calcWeek(wid);
+  let gross = Math.round(c.days * w.rate + c.ot);
+  let bal = advBalance(wid);
+  let cut = 0;
+  if(bal > 0){
+    let ans = prompt(`${w.name} ka Baaki Advance ₹${bal} hai.\nIs hafte se kitna kaatna hai? (0 se ${Math.min(bal,gross)}):`, '0');
+    if(ans === null) return;
+    cut = Math.max(0, Number(ans)||0);
+  }
+  let mode = prompt('Payment mode likhein (Cash ya UPI):', 'Cash') || 'Cash';
+  if(!db.payments[wk]) db.payments[wk] = {};
+  db.payments[wk][wid] = { date: fmtISO(new Date()), rate: w.rate, days: c.days, ot: c.ot, gross, advCut: cut, net: gross - cut, mode };
+  if(cut > 0){
+    db.advances.push({ id:'a'+Date.now(), wid, date: fmtISO(new Date()), type:'paid', amt:cut, note:`Weekly cut (${wk})` });
+  }
+  save(); renderPay();
+}
+
+function sendWA(wid){
+  let w = db.workers.find(x=>x.id===wid);
+  let wk = weekKey();
+  let p = (db.payments[wk]||{})[wid];
+  let c = calcWeek(wid);
+  let msg = p
+    ? `Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${p.days} din)\nOvertime: Rs.${p.ot}\nTotal: Rs.${p.gross}\nAdvance Cut: Rs.${p.advCut}\nNet Paid: Rs.${p.net} (${p.mode})`
+    : `Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${c.days} din)\nOvertime: Rs.${c.ot}\nTotal Payable: Rs.${Math.round(c.days*w.rate+c.ot)}`;
+  let url = w.phone ? `https://wa.me/91${w.phone.replace(/\D/g,'')}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank');
+}
+
+function renderPay(){
+  let sat = getDayDate(5);
+  document.getElementById('payWeekLabel').innerText = `${fmtShort(curMon)} – ${fmtShort(sat)}`;
+  let wk = weekKey();
+  let wp = db.payments[wk] || {};
+  document.getElementById('payList').innerHTML = db.workers.filter(w=>w.active||wp[w.id]).map(w=>{
+    let c = calcWeek(w.id);
+    let p = wp[w.id];
+    let gross = p ? p.gross : Math.round(c.days * w.rate + c.ot);
+    return `<div class="card">
+      <div class="row">
+        <b>${w.name}</b>
+        ${p ? `<span class="badge badge-ok">Paid ✅ (${p.mode})</span>` : `<span class="badge badge-no">Pending</span>`}
+      </div>
+      <p class="muted" style="margin:6px 0">${c.full} Full, ${c.half} Half, ${c.abs} Abs (${c.days} din) • Rate ₹${w.rate} • OT ₹${c.ot}</p>
+      <div class="row" style="margin-top:6px">
+        <b style="font-size:16px">₹${p ? p.net : gross} ${p && p.advCut ? `<span class="muted">(Adv cut ₹${p.advCut})</span>`:''}</b>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-wa" onclick="sendWA('${w.id}')">WA</button>
+          ${!p ? `<button class="btn btn-grn" onclick="payWorker('${w.id}')">Pay</button>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('') || `<div class="card muted" style="text-align:center">Koi worker nahi hai.</div>`;
+}
+
+function addAdv(wid, type){
+  let amt = Number(prompt(type==='given' ? 'Kitna Advance diya (₹):' : 'Kitna jama hua (₹):'));
+  if(!amt || amt<=0) return;
+  let note = prompt('Remark / Note (optional):', '') || (type==='given'?'Advance diya':'Jama hua');
+  db.advances.push({ id:'a'+Date.now(), wid, date: fmtISO(new Date()), type, amt, note });
+  save(); renderAdv();
+}
+
+function renderAdv(){
+  let total = 0;
+  let html = db.workers.map(w=>{
+    let bal = advBalance(w.id);
+    total += bal;
+    let hist = db.advances.filter(a=>a.wid===w.id).slice().reverse().slice(0,5);
+    return `<div class="card">
+      <div class="row"><b>${w.name}</b><b style="color:${bal>0?'var(--red)':'var(--grn)'}">Baaki: ₹${bal}</b></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn btn-red" style="flex:1" onclick="addAdv('${w.id}','given')">➖ Advance Diya</button>
+        <button class="btn btn-grn" style="flex:1" onclick="addAdv('${w.id}','paid')">➕ Jama Hua</button>
+      </div>
+      ${hist.length ? `<div style="margin-top:8px">${hist.map(h=>`<div class="hist-item row"><span>${h.date} • ${h.note}</span><b style="color:${h.type==='given'?'var(--red)':'var(--grn)'}">${h.type==='given'?'-':'+'}₹${h.amt}</b></div>`).join('')}</div>`:''}
+    </div>`;
+  }).join('');
+  document.getElementById('totalAdvBal').innerText = `₹${total}`;
+  document.getElementById('advList').innerHTML = html || `<div class="card muted" style="text-align:center">Koi worker nahi hai.</div>`;
+}
+
+function renderReport(){
+  let mEl = document.getElementById('repMonth');
+  if(!mEl.value) mEl.value = fmtISO(new Date()).slice(0,7);
+  let ym = mEl.value;
+  let totPay=0, totOT=0, wMap={};
+  Object.values(db.payments).forEach(wkObj=>{
+    Object.entries(wkObj).forEach(([wid,p])=>{
+      if((p.date||'').startsWith(ym)){
+        totPay += p.net; totOT += p.ot;
+        wMap[wid] = (wMap[wid]||0) + p.net;
+      }
+    });
+  });
+  let advG=0, advP=0;
+  db.advances.forEach(a=>{
+    if((a.date||'').startsWith(ym)){
+      if(a.type==='given') advG += a.amt; else advP += a.amt;
+    }
+  });
+  document.getElementById('repStats').innerHTML = `
+    <div class="stat"><span>Kul Payment (${ym})</span><h3>₹${totPay}</h3></div>
+    <div class="stat"><span>Total Overtime</span><h3>₹${totOT}</h3></div>
+    <div class="stat"><span>Advance Diya</span><h3>₹${advG}</h3></div>
+    <div class="stat"><span>Advance Jama/Cut</span><h3>₹${advP}</h3></div>
+  `;
+  document.getElementById('repWorkerList').innerHTML = Object.keys(wMap).length
+    ? Object.entries(wMap).map(([wid,amt])=>{
+        let w = db.workers.find(x=>x.id===wid);
+        return `<div class="hist-item row"><span>${w?w.name:'Worker'}</span><b>₹${amt}</b></div>`;
+      }).join('')
+    : `<p class="muted">Is mahine koi payment record nahi hai.</p>`;
+}
+
+function exportCSV(){
+  let ym = document.getElementById('repMonth').value;
+  let rows = [['Date','Worker','Days','Overtime','Gross','AdvCut','NetPaid','Mode']];
+  Object.values(db.payments).forEach(wkObj=>{
+    Object.entries(wkObj).forEach(([wid,p])=>{
+      if((p.date||'').startsWith(ym)){
+        let w = db.workers.find(x=>x.id===wid);
+        rows.push([p.date, w?w.name:wid, p.days, p.ot, p.gross, p.advCut, p.net, p.mode]);
+      }
+    });
+  });
+  let csv = rows.map(r=>r.join(',')).join('\n');
+  let a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download = `labour_report_${ym}.csv`;
+  a.click();
+}
+
+function downloadBackup(){
+  let a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));
+  a.download = `labour_backup_${fmtISO(new Date())}.json`;
+  a.click();
+}
+
+function restoreBackup(e){
+  let f = e.target.files[0]; if(!f) return;
+  let r = new FileReader();
+  r.onload = function(){
+    try { db = JSON.parse(r.result); save(); alert('Backup Restore ho gaya!'); renderAll(); }
+    catch(err){ alert('Galat file hai.'); }
+  };
+  r.readAsText(f);
+}
+
+function renderSet(){
+  document.getElementById('workerManageList').innerHTML = db.workers.map(w=>`
+    <div class="hist-item row">
+      <div><b>${w.name}</b><br><span class="muted">₹${w.rate}/din ${w.phone?'• '+w.phone:''}</span></div>
+      <button class="btn ${w.active?'btn-out':'btn-grn'}" onclick="toggleWorker('${w.id}')">${w.active?'Inactive Karein':'Active Karein'}</button>
+    </div>
+  `).join('') || `<p class="muted">Abhi koi labour add nahi hai.</p>`;
+}
+
+function renderAll(){ renderHazri(); renderPay(); renderAdv(); renderReport(); renderSet(); }
+renderAll();
+</script>
+</body>
+</html>
