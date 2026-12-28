@@ -282,6 +282,19 @@ function toggleWorker(id){
   if(w){ w.active = !w.active; save(); renderAll(); }
 }
 
+function editRate(id){
+  let w = db.workers.find(x=>x.id===id);
+  if(!w) return;
+  let newRate = prompt(`"${w.name}" ka naya Daily Rate (₹) daalein:`, w.rate);
+  if(newRate === null) return;
+  let r = Number(newRate);
+  if(!r || r <= 0){ alert('Sahi rate daalein!'); return; }
+  w.rate = r;
+  save();
+  renderAll();
+  alert(`✅ ${w.name} ka naya rate ₹${r}/din save ho gaya hai.`);
+}
+
 function deleteWorker(id){
   let w = db.workers.find(x=>x.id===id);
   if(!w) return;
@@ -323,11 +336,16 @@ function renderHazri(){
   let dayAtt = db.attendance[dk] || {};
   let dayOT = db.overtime[dk] || {};
   let active = db.workers.filter(w=>w.active);
-  let p=0, h=0, a=0;
+  let p=0, h=0, a=0, todayTotal=0, todayOT=0;
+
   document.getElementById('hazriList').innerHTML = active.length ? active.map(w=>{
     let st = dayAtt[w.id] || '';
-    if(st==='P') p++; else if(st==='H') h++; else if(st==='A') a++;
-    let ot = dayOT[w.id] || 0;
+    let ot = Number(dayOT[w.id] || 0);
+    if(st==='P'){ p++; todayTotal += w.rate; }
+    else if(st==='H'){ h++; todayTotal += (w.rate * 0.5); }
+    else if(st==='A'){ a++; }
+    if(ot > 0){ todayOT += ot; todayTotal += ot; }
+
     return `<div class="card">
       <div class="row">
         <div class="row" style="justify-content:flex-start">
@@ -347,11 +365,17 @@ function renderHazri(){
       </div>
     </div>`;
   }).join('') : `<div class="card muted" style="text-align:center;padding:24px">Pehle Backup tab se labour add karein.</div>`;
+
   document.getElementById('hazriSummary').innerHTML = `
     <div class="summary-bar">
       <div class="sum-pill sum-p"><b>${p}</b>Present</div>
       <div class="sum-pill sum-h"><b>${h}</b>Half</div>
       <div class="sum-pill sum-a"><b>${a}</b>Absent</div>
+    </div>
+    <div class="card" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);border:none;margin-top:10px;text-align:center;">
+      <span class="muted" style="font-weight:600;color:#1e40af">Aaj (${dayNames[selDayIdx]}) ka Kul Payment</span>
+      <h2 style="color:var(--pri-dark);font-size:24px;font-weight:800;margin-top:2px;">₹${Math.round(todayTotal)}</h2>
+      ${todayOT > 0 ? `<small class="muted">(Ismein Overtime ₹${todayOT} shamil hai)</small>` : ''}
     </div>`;
 }
 
@@ -368,364 +392,4 @@ function calcWeek(wid){
 
 function payWorker(wid){
   let w = db.workers.find(x=>x.id===wid);
-  let wk = weekKey();
-  let c = calcWeek(wid);
-  let gross = Math.round(c.days * w.rate + c.ot);
-  let bal = advBalance(wid);
-
-  let totalDue = gross - bal;
-
-  let msg = `${w.name} ka Hisaab:\n`;
-  msg += `• Is hafte ka kaam: ₹${gross}\n`;
-  if(bal > 0) msg += `• Purana Advance (katna hai): -₹${bal}\n`;
-  if(bal < 0) msg += `• Pichhla Baaki (aapko dena hai): +₹${Math.abs(bal)}\n`;
-  msg += `• Total Dene Yogya: ₹${totalDue}\n\n`;
-  msg += `Aapne asli mein kitna paisa diya (₹)?\n(Kam diya = baaki jud jayega | Zyada diya = extra advance ban jayega)`;
-
-  let ans = prompt(msg, Math.max(0, totalDue));
-  if(ans === null) return;
-  let actualPaid = Math.max(0, Math.round(Number(ans) || 0));
-
-  let mode = prompt('Payment mode likhein (Cash ya UPI):', 'Cash') || 'Cash';
-
-  let diff = actualPaid - totalDue;
-  if(bal > 0){
-    db.advances.push({ id:'a'+Date.now()+'1', wid, date: fmtISO(new Date()), type:'paid', amt:bal, note:`Advance adjust (${wk})` });
-  } else if(bal < 0){
-    db.advances.push({ id:'a'+Date.now()+'1', wid, date: fmtISO(new Date()), type:'given', amt:Math.abs(bal), note:`Pichhla baaki adjust (${wk})` });
-  }
-
-  if(diff > 0){
-    db.advances.push({ id:'a'+Date.now()+'2', wid, date: fmtISO(new Date()), type:'given', amt:diff, note:`Extra diya (${wk})` });
-  } else if(diff < 0){
-    db.advances.push({ id:'a'+Date.now()+'2', wid, date: fmtISO(new Date()), type:'paid', amt:Math.abs(diff), note:`Chillar/Baaki dena (${wk})` });
-  }
-
-  if(!db.payments[wk]) db.payments[wk] = {};
-  db.payments[wk][wid] = {
-    date: fmtISO(new Date()),
-    rate: w.rate,
-    days: c.days,
-    ot: c.ot,
-    gross,
-    prevBal: bal,
-    net: actualPaid,
-    diff,
-    mode
-  };
-
-  save();
-  renderAll();
-}
-
-function sendWA(wid){
-  let w = db.workers.find(x=>x.id===wid);
-  let wk = weekKey();
-  let p = (db.payments[wk]||{})[wid];
-  let c = calcWeek(wid);
-  let bal = advBalance(wid);
-  let msg = '';
-  if(p){
-    msg = `Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${p.days} din)\nOT: Rs.${p.ot}\nKaam Total: Rs.${p.gross}\nDiya Gaya: Rs.${p.net} (${p.mode})`;
-    if(p.diff > 0) msg += `\nExtra Diya (Advance): Rs.${p.diff}`;
-    if(p.diff < 0) msg += `\nBaaki Dena Hai: Rs.${Math.abs(p.diff)}`;
-  } else {
-    msg = `Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${c.days} din)\nOT: Rs.${c.ot}\nTotal Payable: Rs.${Math.round(c.days*w.rate+c.ot-bal)}`;
-  }
-  let url = w.phone ? `https://wa.me/91${w.phone.replace(/\D/g,'')}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-  window.open(url, '_blank');
-}
-
-function renderPay(){
-  let sat = getDayDate(5);
-  document.getElementById('payWeekLabel').innerText = `${fmtShort(curMon)} – ${fmtShort(sat)}`;
-  let wk = weekKey();
-  let wp = db.payments[wk] || {};
-
-  let wkTotal = 0;
-  let wkPaid = 0;
-  let wkPending = 0;
-
-  let listHtml = db.workers.filter(w=>w.active||wp[w.id]).map(w=>{
-    let c = calcWeek(w.id);
-    let p = wp[w.id];
-    let bal = advBalance(w.id);
-    let gross = p ? p.gross : Math.round(c.days * w.rate + c.ot);
-    let dueNow = gross - bal;
-
-    if(p){
-      wkTotal += p.net;
-      wkPaid += p.net;
-    } else {
-      wkTotal += dueNow;
-      wkPending += dueNow;
-    }
-
-    let statusBadge = `<span class="badge badge-no">Pending</span>`;
-    if(p){
-      if(p.diff < 0) statusBadge = `<span class="badge badge-due">Baaki ₹${Math.abs(p.diff)}</span>`;
-      else if(p.diff > 0) statusBadge = `<span class="badge badge-ext">Extra ₹${p.diff}</span>`;
-      else statusBadge = `<span class="badge badge-ok">Paid ✅ (${p.mode})</span>`;
-    }
-
-    let balHint = '';
-    if(!p && bal < 0) balHint = `<br><b style="color:#c2410c">+ Pichhla Baaki (Dena hai): ₹${Math.abs(bal)}</b>`;
-    if(!p && bal > 0) balHint = `<br><b style="color:var(--pri)">- Purana Advance (Kaatna hai): ₹${bal}</b>`;
-
-    return `<div class="card">
-      <div class="row">
-        <div class="row" style="justify-content:flex-start">
-          <div class="avatar">${w.name.charAt(0).toUpperCase()}</div>
-          <b>${w.name}</b>
-        </div>
-        ${statusBadge}
-      </div>
-      <p class="muted" style="margin:10px 0 8px">${c.full} Full, ${c.half} Half, ${c.abs} Abs (${c.days} din) • Rate ₹${w.rate} • OT ₹${c.ot}${balHint}</p>
-      <div class="row" style="padding-top:8px;border-top:1px solid #f1f5f9">
-        <b style="font-size:18px;color:var(--txt)">₹${p ? p.net : dueNow}</b>
-        <div style="display:flex;gap:6px">
-          <button class="btn btn-wa" onclick="sendWA('${w.id}')">WA</button>
-          ${!p ? `<button class="btn btn-grn" onclick="payWorker('${w.id}')">Pay</button>` : ''}
-        </div>
-      </div>
-    </div>`;
-  }).join('') || `<div class="card muted" style="text-align:center;padding:24px">Koi worker nahi hai.</div>`;
-
-  document.getElementById('paySummaryCard').innerHTML = `
-    <div class="card" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);border:none;">
-      <div style="text-align:center;margin-bottom:8px;">
-        <span class="muted" style="font-weight:600;color:#1e40af">Is Hafte ka Kul Payment</span>
-        <h2 style="color:var(--pri-dark);font-size:26px;font-weight:800;margin-top:2px;">₹${wkTotal}</h2>
-      </div>
-      <div class="row" style="border-top:1px solid rgba(37,99,235,0.18);padding-top:8px;font-size:13px;">
-        <span style="color:var(--grn);font-weight:700;">Paid: ₹${wkPaid}</span>
-        <span style="color:var(--red);font-weight:700;">Pending: ₹${wkPending}</span>
-      </div>
-    </div>`;
-
-  document.getElementById('payList').innerHTML = listHtml;
-}
-
-function addAdv(wid, type){
-  let amt = Number(prompt(type==='given' ? 'Kitna Advance / Extra diya (₹):' : 'Kitna jama hua / aapko dena hai (₹):'));
-  if(!amt || amt<=0) return;
-  let note = prompt('Remark / Note (optional):', '') || (type==='given'?'Advance diya':'Jama / Baaki');
-  db.advances.push({ id:'a'+Date.now(), wid, date: fmtISO(new Date()), type, amt, note });
-  save(); renderAll();
-}
-
-function renderAdv(){
-  let total = 0;
-  let html = db.workers.map(w=>{
-    let bal = advBalance(w.id);
-    total += bal;
-    let hist = db.advances.filter(a=>a.wid===w.id).slice().reverse().slice(0,6);
-    let balText = bal > 0 ? `Lena hai: ₹${bal}` : (bal < 0 ? `Dena hai: ₹${Math.abs(bal)}` : `Hisab Clear ₹0`);
-    let balColor = bal > 0 ? 'var(--pri)' : (bal < 0 ? 'var(--red)' : 'var(--grn)');
-    return `<div class="card">
-      <div class="row">
-        <div class="row" style="justify-content:flex-start">
-          <div class="avatar">${w.name.charAt(0).toUpperCase()}</div>
-          <b>${w.name}</b>
-        </div>
-        <b style="color:${balColor};font-size:14px">${balText}</b>
-      </div>
-      <div class="row" style="margin-top:10px">
-        <button class="btn btn-red" style="flex:1" onclick="addAdv('${w.id}','given')">➖ Extra/Adv Diya</button>
-        <button class="btn btn-grn" style="flex:1" onclick="addAdv('${w.id}','paid')">➕ Jama/Baaki</button>
-      </div>
-      ${hist.length ? `<div style="margin-top:10px;border-top:1px solid #f1f5f9;padding-top:4px">${hist.map(h=>`<div class="hist-item row"><span>${h.date} • ${h.note}</span><b style="color:${h.type==='given'?'var(--red)':'var(--grn)'}">${h.type==='given'?'-':'+'}₹${h.amt}</b></div>`).join('')}</div>`:''}
-    </div>`;
-  }).join('');
-  document.getElementById('totalAdvBal').innerText = `₹${total}`;
-  document.getElementById('advList').innerHTML = html || `<div class="card muted" style="text-align:center;padding:24px">Koi worker nahi hai.</div>`;
-}
-
-function renderReport(){
-  let mEl = document.getElementById('repMonth');
-  if(!mEl.value) mEl.value = fmtISO(new Date()).slice(0,7);
-  let ym = mEl.value;
-  let totPay=0, totOT=0, wMap={};
-  Object.values(db.payments).forEach(wkObj=>{
-    Object.entries(wkObj).forEach(([wid,p])=>{
-      if((p.date||'').startsWith(ym)){
-        totPay += p.net; totOT += p.ot;
-        wMap[wid] = (wMap[wid]||0) + p.net;
-      }
-    });
-  });
-  let advG=0, advP=0;
-  db.advances.forEach(a=>{
-    if((a.date||'').startsWith(ym)){
-      if(a.type==='given') advG += a.amt; else advP += a.amt;
-    }
-  });
-  document.getElementById('repStats').innerHTML = `
-    <div class="stat"><span>Kul Payment (${ym})</span><h3>₹${totPay}</h3></div>
-    <div class="stat"><span>Total Overtime</span><h3>₹${totOT}</h3></div>
-    <div class="stat"><span>Advance / Extra Diya</span><h3>₹${advG}</h3></div>
-    <div class="stat"><span>Advance Jama / Baaki</span><h3>₹${advP}</h3></div>
-  `;
-  document.getElementById('repWorkerList').innerHTML = Object.keys(wMap).length
-    ? Object.entries(wMap).map(([wid,amt])=>{
-        let w = db.workers.find(x=>x.id===wid);
-        return `<div class="hist-item row"><span>${w?w.name:'Worker'}</span><b>₹${amt}</b></div>`;
-      }).join('')
-    : `<p class="muted">Is mahine koi payment record nahi hai.</p>`;
-}
-
-function exportCSV(){
-  let ym = document.getElementById('repMonth').value;
-  let rows = [['Date','Worker','Days','Overtime','Gross','NetPaid','Mode']];
-  Object.values(db.payments).forEach(wkObj=>{
-    Object.entries(wkObj).forEach(([wid,p])=>{
-      if((p.date||'').startsWith(ym)){
-        let w = db.workers.find(x=>x.id===wid);
-        rows.push([p.date, w?w.name:wid, p.days, p.ot, p.gross, p.net, p.mode]);
-      }
-    });
-  });
-  let csv = rows.map(r=>r.join(',')).join('\n');
-  let a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
-  a.download = `labour_report_${ym}.csv`;
-  a.click();
-}
-
-async function downloadBackup() {
-  const data = JSON.stringify(db, null, 2);
-  const fileName = `labour_backup_${fmtISO(new Date())}.json`;
-
-  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
-    const { Filesystem } = window.Capacitor.Plugins;
-    try {
-      await Filesystem.writeFile({
-        path: `LabourHazri/${fileName}`,
-        data: data,
-        directory: 'DOCUMENTS',
-        encoding: 'utf8',
-        recursive: true
-      });
-      alert(`✅ Backup save ho gaya!\n\nFile Manager > Documents > LabourHazri > ${fileName}`);
-      return;
-    } catch (e1) {
-      try {
-        await Filesystem.writeFile({
-          path: fileName,
-          data: data,
-          directory: 'DATA',
-          encoding: 'utf8',
-          recursive: true
-        });
-        alert(`✅ Backup file save ho gayi!\n\nPath: Android/data/com.labour.hazri/files/${fileName}`);
-        return;
-      } catch (e2) {
-        alert(`File save error: ${e2.message || e2}`);
-      }
-    }
-  }
-
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-  a.download = fileName;
-  a.click();
-}
-
-async function exportExcelBackup() {
-  if (typeof XLSX === 'undefined') {
-    alert('⚠️ Excel library load nahi hui hai. Phone ka internet ON karke app dobara kholein.');
-    return;
-  }
-
-  const wb = XLSX.utils.book_new();
-  const wMap = Object.fromEntries(db.workers.map(w => [w.id, w.name]));
-
-  const wsW = XLSX.utils.json_to_sheet(db.workers.map(w => ({
-    Naam: w.name, Rate: w.rate, Phone: w.phone || '', Status: w.active ? 'Active' : 'Inactive'
-  })));
-  XLSX.utils.book_append_sheet(wb, wsW, 'Workers');
-
-  const attRows = [];
-  Object.entries(db.attendance).forEach(([date, obj]) => {
-    Object.entries(obj).forEach(([wid, st]) => {
-      attRows.push({ Date: date, Worker: wMap[wid] || wid, Hazri: st, Overtime: (db.overtime[date] || {})[wid] || 0 });
-    });
-  });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attRows.length ? attRows : [{ Info: 'No data' }]), 'Attendance');
-
-  const payRows = [];
-  Object.values(db.payments).forEach(wk => {
-    Object.entries(wk).forEach(([wid, p]) => {
-      payRows.push({ Date: p.date, Worker: wMap[wid] || wid, Days: p.days, Rate: p.rate, OT: p.ot, Gross: p.gross, NetPaid: p.net, Mode: p.mode });
-    });
-  });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(payRows.length ? payRows : [{ Info: 'No data' }]), 'Payments');
-
-  const advRows = db.advances.map(a => ({
-    Date: a.date, Worker: wMap[a.wid] || a.wid, Type: a.type === 'given' ? 'Diya (Advance/Extra)' : 'Jama/Baaki', Amount: a.amt, Note: a.note || ''
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(advRows.length ? advRows : [{ Info: 'No data' }]), 'Advances');
-
-  const fileName = `Labour_Excel_${fmtISO(new Date())}.xlsx`;
-
-  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
-    const { Filesystem } = window.Capacitor.Plugins;
-    const base64Data = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
-    try {
-      await Filesystem.writeFile({
-        path: `LabourHazri/${fileName}`,
-        data: base64Data,
-        directory: 'DOCUMENTS',
-        recursive: true
-      });
-      alert(`✅ Clean Excel save ho gayi!\n\nFile Manager > Documents > LabourHazri > ${fileName}`);
-      return;
-    } catch (e1) {
-      try {
-        await Filesystem.writeFile({
-          path: fileName,
-          data: base64Data,
-          directory: 'DATA',
-          recursive: true
-        });
-        alert(`✅ Clean Excel save ho gayi!\n\nPath: Android/data/com.labour.hazri/files/${fileName}`);
-        return;
-      } catch (e2) {
-        alert(`Excel save error: ${e2.message || e2}`);
-      }
-    }
-  }
-
-  XLSX.writeFile(wb, fileName);
-}
-
-function restoreBackup(e){
-  let f = e.target.files[0]; if(!f) return;
-  let r = new FileReader();
-  r.onload = function(){
-    try { db = JSON.parse(r.result); save(); alert('Backup Restore ho gaya!'); renderAll(); }
-    catch(err){ alert('Galat file hai.'); }
-  };
-  r.readAsText(f);
-}
-
-function renderSet(){
-  document.getElementById('workerManageList').innerHTML = db.workers.map(w=>`
-    <div class="hist-item row">
-      <div class="row" style="justify-content:flex-start">
-        <div class="avatar">${w.name.charAt(0).toUpperCase()}</div>
-        <div><b>${w.name}</b><br><span class="muted">₹${w.rate}/din ${w.phone?'• '+w.phone:''}</span></div>
-      </div>
-      <div style="display:flex;gap:6px">
-        <button class="btn btn-sm ${w.active?'btn-out':'btn-grn'}" onclick="toggleWorker('${w.id}')">${w.active?'Inactive':'Active'}</button>
-        <button class="btn btn-sm btn-red" onclick="deleteWorker('${w.id}')">🗑️</button>
-      </div>
-    </div>
-  `).join('') || `<p class="muted">Abhi koi labour add nahi hai.</p>`;
-}
-
-function renderAll(){ renderHazri(); renderPay(); renderAdv(); renderReport(); renderSet(); }
-renderAll();
-</script>
-</body>
-</html>
+  let wk
