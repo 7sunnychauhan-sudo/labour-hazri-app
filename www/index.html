@@ -214,18 +214,9 @@
     </div>
     <div class="card">
       <h4>Backup & Restore</h4>
-      <label class="muted" style="font-weight:600">Backup Folder Chunein (Kahan Save Karna Hai):</label>
-      <select id="backupFolder" onchange="toggleCustomFolder()">
-        <option value="DOCUMENTS|LabourHazri">Documents / LabourHazri</option>
-        <option value="EXTERNAL_STORAGE|Download/LabourHazri">Downloads / LabourHazri</option>
-        <option value="DOCUMENTS|">Documents (Main Folder)</option>
-        <option value="CUSTOM">Apna Custom Folder Naam Likhein...</option>
-      </select>
-      <input type="text" id="customFolderName" class="hidden" placeholder="Folder ka naam likhein (jaise: MereBackup)" value="LabourHazri" />
-
+      <p class="muted" style="margin-bottom:10px">Button dabane par aapka <b>File Manager / Save Picker</b> khulega jahan aap khud folder chun kar file save kar sakte hain.</p>
       <button class="btn btn-pri" style="width:100%;margin-bottom:8px" onclick="downloadBackup()">📤 Backup Save Karein (.json)</button>
       <button class="btn btn-grn" style="width:100%;margin-bottom:12px" onclick="exportExcelBackup()">📊 Excel Backup Save Karein (.xlsx)</button>
-
       <label class="muted" style="font-weight:600">Purana Backup Restore Karein (.json):</label>
       <input type="file" accept=".json,application/json,text/plain" onchange="restoreBackup(event)" />
     </div>
@@ -272,26 +263,6 @@ function showTab(id, btn){
   document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
   renderAll();
-}
-
-function toggleCustomFolder(){
-  const sel = document.getElementById('backupFolder').value;
-  document.getElementById('customFolderName').classList.toggle('hidden', sel !== 'CUSTOM');
-}
-
-function getSelectedBackupTarget(fileName){
-  const sel = document.getElementById('backupFolder').value;
-  if(sel === 'CUSTOM'){
-    const raw = (document.getElementById('customFolderName').value || 'LabourHazri').trim().replace(/^\/+|\/+$/g, '');
-    const safeFolder = raw.replace(/[^a-zA-Z0-9_\-\/ ]/g, '') || 'LabourHazri';
-    return { directory: 'DOCUMENTS', folder: safeFolder, path: `${safeFolder}/${fileName}`, label: `Documents/${safeFolder}/${fileName}` };
-  }
-  const [directory, folder] = sel.split('|');
-  if(folder){
-    const labelBase = directory === 'EXTERNAL_STORAGE' ? 'Internal Storage' : 'Documents';
-    return { directory, folder, path: `${folder}/${fileName}`, label: `${labelBase}/${folder}/${fileName}` };
-  }
-  return { directory, folder: '', path: fileName, label: `Documents/${fileName}` };
 }
 
 function addWorker(){
@@ -645,77 +616,84 @@ function exportCSV(){
   a.click();
 }
 
-async function saveViaCapacitor(fileName, data, isUtf8) {
-  const { Filesystem } = window.Capacitor.Plugins;
-  const target = getSelectedBackupTarget(fileName);
-
-  try {
-    if (Filesystem.requestPermissions) {
-      await Filesystem.requestPermissions();
-    }
-  } catch (e) {}
-
-  try {
-    if (target.folder) {
-      try {
-        await Filesystem.mkdir({ path: target.folder, directory: target.directory, recursive: true });
-      } catch (e) {}
-    }
-    const opts = {
-      path: target.path,
-      data: data,
-      directory: target.directory,
-      recursive: true
-    };
-    if (isUtf8) opts.encoding = 'utf8';
-    await Filesystem.writeFile(opts);
-    return { ok: true, location: target.label };
-  } catch (e1) {
-    // Fallback: App ka safe DATA folder
+async function openFileSaveDialog(fileName, blobData, mimeType, capacitorBase64OrUtf8, isUtf8) {
+  // 1. Native File Manager Save Picker (User khud folder aur location chune)
+  if (typeof window.showSaveFilePicker === 'function') {
     try {
-      const opts2 = {
-        path: fileName,
-        data: data,
-        directory: 'DATA',
-        recursive: true
-      };
-      if (isUtf8) opts2.encoding = 'utf8';
-      await Filesystem.writeFile(opts2);
-      return {
-        ok: true,
-        location: `App Data (${fileName})`,
-        note: `Chune hue folder (${target.label}) mein Android ne rok diya (${e1.message || e1}), isliye safe App Data folder mein save kiya gaya.`
-      };
-    } catch (e2) {
-      return { ok: false, error: `${e1.message || e1} / ${e2.message || e2}` };
+      const ext = fileName.endsWith('.xlsx') ? '.xlsx' : '.json';
+      const handle = await window.showSaveFilePicker({
+        suggestedName: fileName,
+        types: [{
+          description: ext === '.xlsx' ? 'Excel File' : 'JSON Backup File',
+          accept: { [mimeType]: [ext] }
+        }]
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blobData);
+      await writable.close();
+      alert(`✅ File aapki chuni hui jagah par save ho gayi!\n\nFile: ${fileName}`);
+      return true;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return true; // User ne cancel kiya
     }
+  }
+
+  // 2. Native Share Sheet (User "Save to Files / Documents / Drive / WhatsApp" chune)
+  try {
+    const file = new File([blobData], fileName, { type: mimeType });
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+      await navigator.share({ title: fileName, files: [file] });
+      return true;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return true;
+  }
+
+  // 3. Capacitor Filesystem fallback (Documents/LabourHazri)
+  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
+    const { Filesystem } = window.Capacitor.Plugins;
+    try {
+      if (Filesystem.requestPermissions) await Filesystem.requestPermissions();
+    } catch (e) {}
+    try {
+      const opts = { path: `LabourHazri/${fileName}`, data: capacitorBase64OrUtf8, directory: 'DOCUMENTS', recursive: true };
+      if (isUtf8) opts.encoding = 'utf8';
+      await Filesystem.writeFile(opts);
+      alert(`✅ File save ho gayi!\n\nLocation: Documents/LabourHazri/${fileName}`);
+      return true;
+    } catch (e1) {
+      try {
+        const opts2 = { path: fileName, data: capacitorBase64OrUtf8, directory: 'DATA', recursive: true };
+        if (isUtf8) opts2.encoding = 'utf8';
+        await Filesystem.writeFile(opts2);
+        alert(`✅ File save ho gayi!\n\nLocation: App Data/${fileName}`);
+        return true;
+      } catch (e2) {
+        alert(`Save Error: ${e2.message || e2}`);
+        return false;
+      }
+    }
+  }
+
+  // 4. Browser Download fallback
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blobData);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => document.body.removeChild(a), 500);
+    return true;
+  } catch (e) {
+    return false;
   }
 }
 
 async function downloadBackup() {
   const data = JSON.stringify(db, null, 2);
   const fileName = `labour_backup_${fmtISO(new Date())}.json`;
-
-  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
-    const res = await saveViaCapacitor(fileName, data, true);
-    if (res.ok) {
-      alert(`✅ Backup save ho gaya!\n\nLocation: ${res.location}${res.note ? '\n\nNote: ' + res.note : ''}`);
-      return;
-    } else {
-      alert(`Backup save error: ${res.error}\n\nAb Copy/Download try kar raha hoon...`);
-    }
-  }
-
-  try {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => document.body.removeChild(a), 500);
-  } catch (e) {
-    prompt('Is Backup text ko Copy karke safe rakh lein:', data);
-  }
+  const blob = new Blob([data], { type: 'application/json' });
+  await openFileSaveDialog(fileName, blob, 'application/json', data, true);
 }
 
 async function exportExcelBackup() {
@@ -755,20 +733,12 @@ async function exportExcelBackup() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(advRows.length ? advRows : [{ Info: 'No data' }]), 'Advances');
 
     const fileName = `Labor_Excel_${fmtISO(new Date())}.xlsx`;
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const base64Data = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+    const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    const blob = new Blob([wbout], { type: mime });
 
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
-      const base64Data = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
-      const res = await saveViaCapacitor(fileName, base64Data, false);
-      if (res.ok) {
-        alert(`✅ Clean Excel save ho gayi!\n\nLocation: ${res.location}${res.note ? '\n\nNote: ' + res.note : ''}`);
-        return;
-      } else {
-        alert(`Excel save error: ${res.error}`);
-        return;
-      }
-    }
-
-    XLSX.writeFile(wb, fileName);
+    await openFileSaveDialog(fileName, blob, mime, base64Data, false);
   } catch (e) {
     alert(`Excel error: ${e.message || e}`);
   }
