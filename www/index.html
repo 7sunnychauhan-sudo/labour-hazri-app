@@ -214,9 +214,9 @@
     </div>
     <div class="card">
       <h4>Backup & Restore</h4>
-      <p class="muted" style="margin-bottom:10px">Files seedha phone ke <b>Documents/LabourHazri</b> (ya app Data) folder mein save hongi.</p>
-      <button class="btn btn-pri" style="width:100%;margin-bottom:8px" onclick="downloadBackup()">📤 Backup Save Karein (.json)</button>
-      <button class="btn btn-grn" style="width:100%;margin-bottom:12px" onclick="exportExcelBackup()">📊 Excel Backup Save Karein (.xlsx)</button>
+      <p class="muted" style="margin-bottom:10px">Button dabane par Share/Save menu khulega—aap khud chun sakte hain ki file <b>Documents, Drive ya WhatsApp</b> mein kahan save karni hai.</p>
+      <button class="btn btn-pri" style="width:100%;margin-bottom:8px" onclick="downloadBackup()">📤 Backup Save / Share Karein (.json)</button>
+      <button class="btn btn-grn" style="width:100%;margin-bottom:12px" onclick="exportExcelBackup()">📊 Excel Backup Save / Share Karein (.xlsx)</button>
       <label class="muted" style="font-weight:600">Purana Backup Restore Karein (.json):</label>
       <input type="file" accept=".json" onchange="restoreBackup(event)" />
     </div>
@@ -616,43 +616,50 @@ function exportCSV(){
   a.click();
 }
 
+async function shareOrPickSave(file, fileName) {
+  try {
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+      await navigator.share({
+        title: fileName,
+        files: [file]
+      });
+      return true;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return true;
+  }
+
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
+    }, 1000);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function downloadBackup() {
   const data = JSON.stringify(db, null, 2);
   const fileName = `labour_backup_${fmtISO(new Date())}.json`;
+  const file = new File([data], fileName, { type: 'application/json' });
 
-  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
-    const { Filesystem } = window.Capacitor.Plugins;
-    try {
-      await Filesystem.writeFile({
-        path: `LabourHazri/${fileName}`,
-        data: data,
-        directory: 'DOCUMENTS',
-        encoding: 'utf8',
-        recursive: true
-      });
-      alert(`✅ Backup save ho gaya!\n\nFile Manager > Documents > LabourHazri > ${fileName}`);
-      return;
-    } catch (e1) {
-      try {
-        await Filesystem.writeFile({
-          path: fileName,
-          data: data,
-          directory: 'DATA',
-          encoding: 'utf8',
-          recursive: true
-        });
-        alert(`✅ Backup file save ho gayi!\n\nPath: Android/data/com.labour.hazri/files/${fileName}`);
-        return;
-      } catch (e2) {
-        alert(`File save error: ${e2.message || e2}`);
-      }
+  const ok = await shareOrPickSave(file, fileName);
+  if (!ok) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(data).then(() => {
+        alert('Backup text COPY ho gaya hai! Ise Notes ya WhatsApp mein Paste karke save kar lein.');
+      }).catch(() => prompt('Is text ko Copy kar lein:', data));
+    } else {
+      prompt('Is text ko Copy kar lein:', data);
     }
   }
-
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-  a.download = fileName;
-  a.click();
 }
 
 async function exportExcelBackup() {
@@ -661,66 +668,48 @@ async function exportExcelBackup() {
     return;
   }
 
-  const wb = XLSX.utils.book_new();
-  const wMap = Object.fromEntries(db.workers.map(w => [w.id, w.name]));
+  try {
+    const wb = XLSX.utils.book_new();
+    const wMap = Object.fromEntries(db.workers.map(w => [w.id, w.name]));
 
-  const wsW = XLSX.utils.json_to_sheet(db.workers.map(w => ({
-    Naam: w.name, Rate: w.rate, Phone: w.phone || '', Status: w.active ? 'Active' : 'Inactive'
-  })));
-  XLSX.utils.book_append_sheet(wb, wsW, 'Workers');
+    const wsW = XLSX.utils.json_to_sheet(db.workers.map(w => ({
+      Naam: w.name, Rate: w.rate, Phone: w.phone || '', Status: w.active ? 'Active' : 'Inactive'
+    })));
+    XLSX.utils.book_append_sheet(wb, wsW, 'Workers');
 
-  const attRows = [];
-  Object.entries(db.attendance).forEach(([date, obj]) => {
-    Object.entries(obj).forEach(([wid, st]) => {
-      attRows.push({ Date: date, Worker: wMap[wid] || wid, Hazri: st, Overtime: (db.overtime[date] || {})[wid] || 0 });
-    });
-  });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attRows.length ? attRows : [{ Info: 'No data' }]), 'Attendance');
-
-  const payRows = [];
-  Object.values(db.payments).forEach(wk => {
-    Object.entries(wk).forEach(([wid, p]) => {
-      payRows.push({ Date: p.date, Worker: wMap[wid] || wid, Days: p.days, Rate: p.rate, OT: p.ot, Gross: p.gross, NetPaid: p.net, Mode: p.mode });
-    });
-  });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(payRows.length ? payRows : [{ Info: 'No data' }]), 'Payments');
-
-  const advRows = db.advances.map(a => ({
-    Date: a.date, Worker: wMap[a.wid] || a.wid, Type: a.type === 'given' ? 'Diya (Advance/Extra)' : 'Jama/Baaki', Amount: a.amt, Note: a.note || ''
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(advRows.length ? advRows : [{ Info: 'No data' }]), 'Advances');
-
-  const fileName = `Labour_Excel_${fmtISO(new Date())}.xlsx`;
-
-  if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
-    const { Filesystem } = window.Capacitor.Plugins;
-    const base64Data = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
-    try {
-      await Filesystem.writeFile({
-        path: `LabourHazri/${fileName}`,
-        data: base64Data,
-        directory: 'DOCUMENTS',
-        recursive: true
+    const attRows = [];
+    Object.entries(db.attendance).forEach(([date, obj]) => {
+      Object.entries(obj).forEach(([wid, st]) => {
+        attRows.push({ Date: date, Worker: wMap[wid] || wid, Hazri: st, Overtime: (db.overtime[date] || {})[wid] || 0 });
       });
-      alert(`✅ Clean Excel save ho gayi!\n\nFile Manager > Documents > LabourHazri > ${fileName}`);
-      return;
-    } catch (e1) {
-      try {
-        await Filesystem.writeFile({
-          path: fileName,
-          data: base64Data,
-          directory: 'DATA',
-          recursive: true
-        });
-        alert(`✅ Clean Excel save ho gayi!\n\nPath: Android/data/com.labour.hazri/files/${fileName}`);
-        return;
-      } catch (e2) {
-        alert(`Excel save error: ${e2.message || e2}`);
-      }
-    }
-  }
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(attRows.length ? attRows : [{ Info: 'No data' }]), 'Attendance');
 
-  XLSX.writeFile(wb, fileName);
+    const payRows = [];
+    Object.values(db.payments).forEach(wk => {
+      Object.entries(wk).forEach(([wid, p]) => {
+        payRows.push({ Date: p.date, Worker: wMap[wid] || wid, Days: p.days, Rate: p.rate, OT: p.ot, Gross: p.gross, NetPaid: p.net, Mode: p.mode });
+      });
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(payRows.length ? payRows : [{ Info: 'No data' }]), 'Payments');
+
+    const advRows = db.advances.map(a => ({
+      Date: a.date, Worker: wMap[a.wid] || a.wid, Type: a.type === 'given' ? 'Diya (Advance/Extra)' : 'Jama/Baaki', Amount: a.amt, Note: a.note || ''
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(advRows.length ? advRows : [{ Info: 'No data' }]), 'Advances');
+
+    const fileName = `Labour_Excel_${fmtISO(new Date())}.xlsx`;
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const file = new File(
+      [wbout],
+      fileName,
+      { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
+    );
+
+    await shareOrPickSave(file, fileName);
+  } catch (e) {
+    alert(`Excel save error: ${e.message || e}`);
+  }
 }
 
 function restoreBackup(e){
