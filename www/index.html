@@ -284,9 +284,37 @@ function getSelectedBackupTarget(fileName){
   if(sel === 'CUSTOM'){
     const raw = (document.getElementById('customFolderName').value || 'LabourHazri').trim().replace(/^\/+|\/+$/g, '');
     const safeFolder = raw.replace(/[^a-zA-Z0-9_\-\/ ]/g, '') || 'LabourHazri';
-    return { directory: 'DOCUMENTS', folder: safeFolder, path: `${safeFolder}/${fileName}`, label: `Documents/${safeFolder}/${fileName}` }; } const [directory, folder] = sel.split('\vert{}'); if(folder){ const labelBase = directory === 'EXTERNAL_STORAGE' ? 'Internal Storage' : 'Documents'; return { directory, folder, path: `${folder}/${fileName}`, label: `${labelBase}/${folder}/${fileName}` };
+    return { directory: 'DOCUMENTS', folder: safeFolder, path: `${safeFolder}/${fileName}`, label: `Documents/${safeFolder}/${fileName}` };
   }
-  return { directory, folder: '', path: fileName, label: `Documents/${fileName}` }; }  function addWorker(){ let n = document.getElementById('wName').value.trim(); let r = Number(document.getElementById('wRate').value); let p = document.getElementById('wPhone').value.trim(); if(!n \vert{}\vert{} !r){ alert('Naam aur Daily Rate daalein'); return; } db.workers.push({ id: 'w'+Date.now(), name:n, rate:r, phone:p, active:true }); document.getElementById('wName').value=''; document.getElementById('wRate').value=''; document.getElementById('wPhone').value=''; save(); renderAll(); }  function toggleWorker(id){ let w = db.workers.find(x=>x.id===id); if(w){ w.active = !w.active; save(); renderAll(); } }  function editRate(id){ let w = db.workers.find(x=>x.id===id); if(!w) return; let newRate = prompt(`"${w.name}" ka naya Daily Rate (₹) daalein:`, w.rate);
+  const [directory, folder] = sel.split('|');
+  if(folder){
+    const labelBase = directory === 'EXTERNAL_STORAGE' ? 'Internal Storage' : 'Documents';
+    return { directory, folder, path: `${folder}/${fileName}`, label: `${labelBase}/${folder}/${fileName}` };
+  }
+  return { directory, folder: '', path: fileName, label: `Documents/${fileName}` };
+}
+
+function addWorker(){
+  let n = document.getElementById('wName').value.trim();
+  let r = Number(document.getElementById('wRate').value);
+  let p = document.getElementById('wPhone').value.trim();
+  if(!n || !r){ alert('Naam aur Daily Rate daalein'); return; }
+  db.workers.push({ id: 'w'+Date.now(), name:n, rate:r, phone:p, active:true });
+  document.getElementById('wName').value='';
+  document.getElementById('wRate').value='';
+  document.getElementById('wPhone').value='';
+  save(); renderAll();
+}
+
+function toggleWorker(id){
+  let w = db.workers.find(x=>x.id===id);
+  if(w){ w.active = !w.active; save(); renderAll(); }
+}
+
+function editRate(id){
+  let w = db.workers.find(x=>x.id===id);
+  if(!w) return;
+  let newRate = prompt(`"${w.name}" ka naya Daily Rate (₹) daalein:`, w.rate);
   if(newRate === null) return;
   let r = Number(newRate);
   if(!r || r <= 0){ alert('Sahi rate daalein!'); return; }
@@ -330,7 +358,7 @@ function advBalance(wid){
 
 function renderHazri(){
   let sat = getDayDate(5);
-  document.getElementById('weekLabel').innerText = `${fmtShort(curMon)} –${fmtShort(sat)}`;
+  document.getElementById('weekLabel').innerText = `${fmtShort(curMon)} – ${fmtShort(sat)}`;
   let dbEl = document.getElementById('dayButtons');
   dbEl.innerHTML = dayNames.map((dn,i)=>`<button class="day-btn ${i===selDayIdx?'active':''}" onclick="selDayIdx=${i};renderHazri()">${dn}<span>${getDayDate(i).getDate()}</span></button>`).join('');
   let dk = fmtISO(getDayDate(selDayIdx));
@@ -353,7 +381,7 @@ function renderHazri(){
           <div class="avatar">${w.name.charAt(0).toUpperCase()}</div>
           <div>
             <b style="font-size:15px">${w.name}</b><br>
-            <span class="muted">₹${w.rate}/din${ot?`• <b style="color:var(--pri)">OT ₹${ot}</b>`:''}</span>
+            <span class="muted">₹${w.rate}/din ${ot?`• <b style="color:var(--pri)">OT ₹${ot}</b>`:''}</span>
           </div>
         </div>
         ${st ? `<span class="badge ${st==='A'?'badge-no':'badge-ok'}">${st==='P'?'Present':st==='H'?'Half':'Absent'}</span>` : ''}
@@ -375,7 +403,8 @@ function renderHazri(){
     </div>
     <div class="card" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);border:none;margin-top:10px;text-align:center;">
       <span class="muted" style="font-weight:600;color:#1e40af">Aaj (${dayNames[selDayIdx]}) ka Kul Payment</span>
-      <h2 style="color:var(--pri-dark);font-size:24px;font-weight:800;margin-top:2px;">₹${Math.round(todayTotal)}</h2>${todayOT > 0 ? `<small class="muted">(Ismein Overtime ₹${todayOT} shamil hai)</small>` : ''}
+      <h2 style="color:var(--pri-dark);font-size:24px;font-weight:800;margin-top:2px;">₹${Math.round(todayTotal)}</h2>
+      ${todayOT > 0 ? `<small class="muted">(Ismein Overtime ₹${todayOT} shamil hai)</small>` : ''}
     </div>`;
 }
 
@@ -422,14 +451,47 @@ function payWorker(wid){
   if(diff > 0){
     db.advances.push({ id:'a'+Date.now()+'2', wid, date: fmtISO(new Date()), type:'given', amt:diff, note:`Extra diya (${wk})` });
   } else if(diff < 0){
-    db.advances.push({ id:'a'+Date.now()+'2', wid, date: fmtISO(new Date()), type:'paid', amt:Math.abs(diff), note:`Chillar/Baaki dena (${wk})` }); }  if(!db.payments[wk]) db.payments[wk] = {}; db.payments[wk][wid] = { date: fmtISO(new Date()), rate: w.rate, days: c.days, ot: c.ot, gross, prevBal: bal, net: actualPaid, diff, mode };  save(); renderAll(); }  function sendWA(wid){ let w = db.workers.find(x=>x.id===wid); let wk = weekKey(); let p = (db.payments[wk]\vert{}\vert{}{})[wid]; let c = calcWeek(wid); let bal = advBalance(wid); let msg = ''; if(p){ msg = `Namaste ${w.name},\nHafta: ${fmtShort(curMon)} -${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full,${c.half} Half (${p.days} din)\nOT: Rs.${p.ot}\nKaam Total: Rs.${p.gross}\nDiya Gaya: Rs.${p.net} (${p.mode})`; if(p.diff > 0) msg += `\nExtra Diya (Advance): Rs.${p.diff}`;
-    if(p.diff < 0) msg += `\nBaaki Dena Hai: Rs.${Math.abs(p.diff)}`; } else { msg = `Namaste ${w.name},\nHafta: ${fmtShort(curMon)} -${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full,${c.half} Half (${c.days} din)\nOT: Rs.${c.ot}\nTotal Payable: Rs.${Math.round(c.days*w.rate+c.ot-bal)}`; } let url = w.phone ? `https://wa.me/91${w.phone.replace(/\D/g,'')}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    db.advances.push({ id:'a'+Date.now()+'2', wid, date: fmtISO(new Date()), type:'paid', amt:Math.abs(diff), note:`Chillar/Baaki dena (${wk})` });
+  }
+
+  if(!db.payments[wk]) db.payments[wk] = {};
+  db.payments[wk][wid] = {
+    date: fmtISO(new Date()),
+    rate: w.rate,
+    days: c.days,
+    ot: c.ot,
+    gross,
+    prevBal: bal,
+    net: actualPaid,
+    diff,
+    mode
+  };
+
+  save();
+  renderAll();
+}
+
+function sendWA(wid){
+  let w = db.workers.find(x=>x.id===wid);
+  let wk = weekKey();
+  let p = (db.payments[wk]||{})[wid];
+  let c = calcWeek(wid);
+  let bal = advBalance(wid);
+  let msg = '';
+  if(p){
+    msg = `Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${p.days} din)\nOT: Rs.${p.ot}\nKaam Total: Rs.${p.gross}\nDiya Gaya: Rs.${p.net} (${p.mode})`;
+    if(p.diff > 0) msg += `\nExtra Diya (Advance): Rs.${p.diff}`;
+    if(p.diff < 0) msg += `\nBaaki Dena Hai: Rs.${Math.abs(p.diff)}`;
+  } else {
+    msg = `Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${c.days} din)\nOT: Rs.${c.ot}\nTotal Payable: Rs.${Math.round(c.days*w.rate+c.ot-bal)}`;
+  }
+  let url = w.phone ? `https://wa.me/91${w.phone.replace(/\D/g,'')}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
   window.open(url, '_blank');
 }
 
 function renderPay(){
   let sat = getDayDate(5);
-  document.getElementById('payWeekLabel').innerText = `${fmtShort(curMon)} –${fmtShort(sat)}`;
+  document.getElementById('payWeekLabel').innerText = `${fmtShort(curMon)} – ${fmtShort(sat)}`;
   let wk = weekKey();
   let wp = db.payments[wk] || {};
 
@@ -471,7 +533,7 @@ function renderPay(){
         </div>
         ${statusBadge}
       </div>
-      <p class="muted" style="margin:10px 0 8px">${c.full} Full, ${c.half} Half,${c.abs} Abs (${c.days} din) • Rate ₹${w.rate} • OT ₹${c.ot}${balHint}</p>
+      <p class="muted" style="margin:10px 0 8px">${c.full} Full, ${c.half} Half, ${c.abs} Abs (${c.days} din) • Rate ₹${w.rate} • OT ₹${c.ot}${balHint}</p>
       <div class="row" style="padding-top:8px;border-top:1px solid #f1f5f9">
         <b style="font-size:18px;color:var(--txt)">₹${p ? p.net : dueNow}</b>
         <div style="display:flex;gap:6px">
@@ -525,7 +587,7 @@ function renderAdv(){
         <button class="btn btn-red" style="flex:1" onclick="addAdv('${w.id}','given')">➖ Extra/Adv Diya</button>
         <button class="btn btn-grn" style="flex:1" onclick="addAdv('${w.id}','paid')">➕ Jama/Baaki</button>
       </div>
-      ${hist.length ? `<div style="margin-top:10px;border-top:1px solid #f1f5f9;padding-top:4px">${hist.map(h=>`<div class="hist-item row"><span>${h.date} •${h.note}</span><b style="color:${h.type==='given'?'var(--red)':'var(--grn)'}">${h.type==='given'?'-':'+'}₹${h.amt}</b></div>`).join('')}</div>`:''}
+      ${hist.length ? `<div style="margin-top:10px;border-top:1px solid #f1f5f9;padding-top:4px">${hist.map(h=>`<div class="hist-item row"><span>${h.date} • ${h.note}</span><b style="color:${h.type==='given'?'var(--red)':'var(--grn)'}">${h.type==='given'?'-':'+'}₹${h.amt}</b></div>`).join('')}</div>`:''}
     </div>`;
   }).join('');
   document.getElementById('totalAdvBal').innerText = `₹${total}`;
@@ -625,7 +687,14 @@ async function saveViaCapacitor(fileName, data, isUtf8) {
         note: `Chune hue folder (${target.label}) mein Android ne rok diya (${e1.message || e1}), isliye safe App Data folder mein save kiya gaya.`
       };
     } catch (e2) {
-      return { ok: false, error: `${e1.message || e1} / ${e2.message \vert{}\vert{} e2}` }; } } }  async function downloadBackup() { const data = JSON.stringify(db, null, 2); const fileName = `labour_backup_${fmtISO(new Date())}.json`;
+      return { ok: false, error: `${e1.message || e1} / ${e2.message || e2}` };
+    }
+  }
+}
+
+async function downloadBackup() {
+  const data = JSON.stringify(db, null, 2);
+  const fileName = `labour_backup_${fmtISO(new Date())}.json`;
 
   if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
     const res = await saveViaCapacitor(fileName, data, true);
@@ -720,9 +789,19 @@ function renderSet(){
     <div class="hist-item row">
       <div class="row" style="justify-content:flex-start">
         <div class="avatar">${w.name.charAt(0).toUpperCase()}</div>
-        <div><b>${w.name}</b><br><span class="muted">₹${w.rate}/din${w.phone?'• '+w.phone:''}</span></div>
+        <div><b>${w.name}</b><br><span class="muted">₹${w.rate}/din ${w.phone?'• '+w.phone:''}</span></div>
       </div>
       <div style="display:flex;gap:6px">
         <button class="btn btn-sm btn-pri" onclick="editRate('${w.id}')">✏️</button>
         <button class="btn btn-sm ${w.active?'btn-out':'btn-grn'}" onclick="toggleWorker('${w.id}')">${w.active?'Inactive':'Active'}</button>
-        <button class="btn btn-sm btn-red" onclick="deleteWorker
+        <button class="btn btn-sm btn-red" onclick="deleteWorker('${w.id}')">🗑️</button>
+      </div>
+    </div>
+  `).join('') || `<p class="muted">Abhi koi labor add nahi hai.</p>`;
+}
+
+function renderAll(){ renderHazri(); renderPay(); renderAdv(); renderReport(); renderSet(); }
+renderAll();
+</script>
+</body>
+</html>
