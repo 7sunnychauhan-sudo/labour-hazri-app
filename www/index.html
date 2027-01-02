@@ -4,11 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Labour Hazri & Payment</title>
+<link rel="icon" type="image/png" href="./icon.png">
 <style>
 :root{--bg:#f1f5f9;--card:#fff;--pri:#2563eb;--pri-dark:#1d4ed8;--grn:#16a34a;--grn-soft:#dcfce7;--ylw:#eab308;--ylw-soft:#fef9c3;--red:#dc2626;--red-soft:#fee2e2;--txt:#0f172a;--sub:#64748b;--bdr:#e2e8f0;--shadow:0 4px 12px rgba(15,23,42,.05);--radius:16px}
 *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--txt);padding-bottom:90px}
-header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:18px 18px 22px;border-radius:0 0 22px 22px;box-shadow:0 6px 18px rgba(37,99,235,.25);position:sticky;top:0;z-index:10}
+header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:18px 18px 22px;border-radius:0 0 22px 22px;box-shadow:0 6px 18px rgba(37,99,235,.25);position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px}
+header img.app-logo{width:46px;height:46px;border-radius:12px;border:2px solid #ffffff55;box-shadow:0 4px 10px rgba(0,0,0,.18);flex-shrink:0}
 header h1{font-size:20px;font-weight:800}header small{display:inline-block;margin-top:3px;font-size:11px;background:#ffffff2e;padding:3px 10px;border-radius:20px}
 .container{padding:14px;max-width:600px;margin:auto}.card{background:var(--card);border-radius:var(--radius);padding:14px;margin-bottom:12px;box-shadow:var(--shadow);border:1px solid #e2e8f0cc}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -34,7 +36,7 @@ button:active{transform:scale(.97)}.full{width:100%}.danger-note{font-size:12px;
 </style>
 </head>
 <body>
-<header><h1>Labour Hazri & Payment</h1><small>● Offline Register • Auto Khata Balance</small></header>
+<header><img src="./icon.png" alt="Labour Hazri Logo" class="app-logo"><div><h1>Labour Hazri & Payment</h1><small>● Offline Register • Auto Khata Balance</small></div></header>
 <div class="container">
   <section id="tab-hazri">
     <div class="week-nav row"><button class="icon-btn" onclick="shiftWeek(-7)">◀</button><div style="text-align:center"><b id="weekLabel"></b><br><span class="muted">Mon – Sat</span></div><button class="icon-btn" onclick="shiftWeek(7)">▶</button></div>
