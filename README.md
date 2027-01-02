@@ -1,16 +1,11 @@
 # Labour Hazri & Payment — Signed Android APK Releases
 
-Direct APK download (1.2 MB, signed RSA-2048 v2/v3, 100% offline — no `INTERNET` permission):
+Direct APK download (10.5 MB **FULL universal APK**, no R8/resource shrinking, signed RSA-2048 **v1 + v2 + v3**, Android 5.0+ `minSdk 21` to Android 16, 100% offline):
 
-- **Latest Release (v1.3.0, versionCode 4):** [Download Labour-Hazri-Payment-v1.3.0.apk](https://github.com/7sunnychauhan-sudo/labour-hazri-app/raw/apk-releases/Labour-Hazri-Payment-v1.3.0.apk)
-- **SHA-256:** `46a5e173a6bfba5cb849c0e0e52b3621fa6d1e578da38c5055d9ab243967cb51`
-- Previous: [v1.2.0](https://github.com/7sunnychauhan-sudo/labour-hazri-app/raw/apk-releases/Labour-Hazri-Payment-v1.2.0.apk)
+- **Latest Release (v1.3.1 FULL, versionCode 5):** [Download Labour-Hazri-Payment-v1.3.1-FULL.apk](https://github.com/7sunnychauhan-sudo/labour-hazri-app/raw/apk-releases/Labour-Hazri-Payment-v1.3.1-FULL.apk)
+- **SHA-256:** `2296a4edb843463029d4d0bf387cdae61bba78f03d3ce33b4903f4c1e283a947`
 
-## What's New in v1.3.0
-- **Week-Scoped Rate Locking (DB v4):** Changing a worker's daily rate now NEVER changes past weeks — whether paid or unpaid!
-- **Two Clear Options in Edit Rate (`Backup → Edit Rate` & tappable `Rate: ₹X/din ✎` on `Payment` cards):**
-  1. **`Sirf Is Week`** *(default)* — changes ONLY the selected week; past & future weeks stay locked.
-  2. **`Is Week se Aage`** — updates the selected week and future weeks; all earlier weeks remain safely locked.
-- **Auto-Lock on Attendance:** Marking attendance automatically locks that week's rate forever.
-- **Accurate Monthly Report & Backups:** Monthly earnings use each week's locked rate; JSON & Excel backups now include `WeekRates` (5th sheet).
-- **Upgrade Safe:** Same RSA-2048 v2/v3 certificate with non-destructive SQLite `v1 → v2 → v3 → v4` migrations.
+## What's Included in v1.3.1 FULL
+- **Full Unminified Universal APK:** Built with `isMinifyEnabled = false`, `isShrinkResources = false`, `compileSdk = 34`, `targetSdk = 34`, `minSdk = 21`, and full `v1 + v2 + v3` signatures.
+- **Week-Scoped Daily Rate Locking (DB v4):** Changing a worker's rate NEVER alters past weeks (paid or unpaid). Includes `Sirf Is Week` *(default)* and `Is Week se Aage` options in both `Backup → Edit Rate` and tappable `Rate: ₹X/din ✎` on `Payment` cards.
+- **All 3 Screenshot Designs + Complete Advance Cash-In / Cash-Out History:** Mon–Sun Hazri tab, Separate Advance box with manual `✂ एडवांस कट / Cut` & `Forward`, white Advance summary with Worker dropdown + Date Picker + `Cash Log` & per-worker `History` passbook, bilingual bottom nav, custom worker order (`▲`/`▼`), native SAF JSON/Excel/CSV backup & restore (5 sheets including `WeekRates`).
