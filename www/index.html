@@ -72,13 +72,13 @@ button:active{transform:scale(.97)}.full{width:100%}.danger-note{font-size:12px;
 <script>
 'use strict';
 const DB_KEY='labour_hazri_db_v1';
-function emptyDB(){return {workers:[],attendance:{},overtime:{},payments:{},advances:[]};}
+function emptyDB(){return {workers:[],attendance:{},overtime:{},payments:{},advances:[],weeklyRates:{}};}
 function loadDB(){
   try{
     const raw=localStorage.getItem(DB_KEY);
     if(!raw)return emptyDB();
     const x=JSON.parse(raw);
-    return {workers:Array.isArray(x.workers)?x.workers:[],attendance:x.attendance||{},overtime:x.overtime||{},payments:x.payments||{},advances:Array.isArray(x.advances)?x.advances:[]};
+    return {workers:Array.isArray(x.workers)?x.workers:[],attendance:x.attendance||{},overtime:x.overtime||{},payments:x.payments||{},advances:Array.isArray(x.advances)?x.advances:[],weeklyRates:(x.weeklyRates&&typeof x.weeklyRates==='object')?x.weeklyRates:{}};
   }catch(e){alert('Purana saved data read nahi ho paya. Backup file ho to restore karein.');return emptyDB();}
 }
 let db=loadDB();
@@ -88,51 +88,109 @@ let curMon=getMonday(new Date()),selDayIdx=Math.min(5,Math.max(0,new Date().getD
 const dayNames=['Mon','Tue','Wed','Thu','Fri','Sat'];
 function fmtISO(d){const x=new Date(d);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;}
 function fmtShort(d){return new Date(d).toLocaleDateString('en-IN',{day:'2-digit',month:'short'});}
-function weekKey(){return fmtISO(curMon);}
+function weekKey(mon=curMon){return fmtISO(mon);}
+function weekKeyFromDate(dateStr){return fmtISO(getMonday(dateStr+'T12:00:00'));}
+function weekLabel(wk=weekKey()){const mon=new Date(wk+'T12:00:00');const sat=new Date(mon);sat.setDate(sat.getDate()+5);return `${fmtShort(mon)} – ${fmtShort(sat)}`;}
 function getDayDate(i){let d=new Date(curMon);d.setDate(d.getDate()+i);return d;}
 function shiftWeek(n){curMon.setDate(curMon.getDate()+n);renderAll();}
 function showTab(id,btn){['hazri','pay','adv','rep','set'].forEach(t=>document.getElementById('tab-'+t).classList.add('hidden'));document.getElementById('tab-'+id).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');renderAll();}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function ensureWeeklyRates(){if(!db.weeklyRates||typeof db.weeklyRates!=='object')db.weeklyRates={};}
+function getRate(wid,wk=weekKey()){
+  ensureWeeklyRates();
+  const paid=(db.payments[wk]||{})[wid];
+  if(paid&&Number.isFinite(Number(paid.rate))&&Number(paid.rate)>0)return Number(paid.rate);
+  const wr=(db.weeklyRates[wk]||{})[wid];
+  if(Number.isFinite(Number(wr))&&Number(wr)>0)return Number(wr);
+  const w=db.workers.find(x=>x.id===wid);
+  return w?Number(w.rate)||0:0;
+}
+function hasCustomWeekRate(wid,wk=weekKey()){
+  ensureWeeklyRates();
+  const wr=(db.weeklyRates[wk]||{})[wid];
+  const w=db.workers.find(x=>x.id===wid);
+  return w&&Number.isFinite(Number(wr))&&Number(wr)>0&&Number(wr)!==Number(w.rate);
+}
+function lockWeekRateIfUnset(wid,wk){
+  ensureWeeklyRates();
+  if((db.payments[wk]||{})[wid])return;
+  if((db.weeklyRates[wk]||{})[wid]!==undefined)return;
+  const w=db.workers.find(x=>x.id===wid);
+  if(!w)return;
+  db.weeklyRates[wk]??={};
+  db.weeklyRates[wk][wid]=Number(w.rate)||0;
+}
+function snapshotExistingWeeksForWorker(wid){
+  // Before updating a worker's default rate, freeze every week that already has attendance or overtime.
+  const weeks=new Set();
+  Object.keys(db.attendance||{}).forEach(dk=>{if((db.attendance[dk]||{})[wid]!==undefined)weeks.add(weekKeyFromDate(dk));});
+  Object.keys(db.overtime||{}).forEach(dk=>{if((db.overtime[dk]||{})[wid]!==undefined)weeks.add(weekKeyFromDate(dk));});
+  weeks.forEach(wk=>lockWeekRateIfUnset(wid,wk));
+}
 function addWorker(){let n=document.getElementById('wName').value.trim(),r=Number(document.getElementById('wRate').value),p=document.getElementById('wPhone').value.trim();if(!n||!Number.isFinite(r)||r<=0){alert('Naam aur sahi Daily Rate daalein');return;}db.workers.push({id:'w'+Date.now(),name:n,rate:r,phone:p,active:true});document.getElementById('wName').value='';document.getElementById('wRate').value='';document.getElementById('wPhone').value='';save();renderAll();}
 function toggleWorker(id){let w=db.workers.find(x=>x.id===id);if(w){w.active=!w.active;save();renderAll();}}
-function editRate(id){let w=db.workers.find(x=>x.id===id);if(!w)return;let v=prompt(`${w.name} ka naya Daily Rate (₹):`,w.rate);if(v===null)return;let r=Number(v);if(!Number.isFinite(r)||r<=0){alert('Sahi rate daalein');return;}w.rate=r;save();renderAll();alert('Naya rate save ho gaya.');}
-function deleteWorker(id){let w=db.workers.find(x=>x.id===id);if(!w)return;if(confirm(`Kya "${w.name}" ko delete karna hai? Iske attendance, payment aur advance records bhi hat jayenge.`)){db.workers=db.workers.filter(x=>x.id!==id);db.advances=db.advances.filter(a=>a.wid!==id);Object.values(db.attendance).forEach(o=>delete o[id]);Object.values(db.overtime).forEach(o=>delete o[id]);Object.values(db.payments).forEach(o=>delete o[id]);save();renderAll();}}
-function setAtt(wid,status){let dk=fmtISO(getDayDate(selDayIdx));db.attendance[dk]??={};db.attendance[dk][wid]=status;save();renderHazri();}
-function addOT(wid){let dk=fmtISO(getDayDate(selDayIdx));db.overtime[dk]??={};let v=prompt('Aaj ka Overtime amount (₹):',db.overtime[dk][wid]||0);if(v===null)return;let n=Number(v);if(!Number.isFinite(n)||n<0){alert('Sahi OT amount daalein');return;}db.overtime[dk][wid]=n;save();renderHazri();}
+function editWeekRate(id,wk=weekKey()){
+  let w=db.workers.find(x=>x.id===id);if(!w)return;
+  if((db.payments[wk]||{})[id]){alert('Is week ka payment pehle hi save ho chuka hai. Purane paid week ka rate lock rehta hai.');return;}
+  const cur=getRate(id,wk);
+  let v=prompt(`${w.name} ka Daily Rate (₹)\nSirf is week ke liye: ${weekLabel(wk)}\n(Purane ya aane wale weeks nahi badlenge)`,cur);
+  if(v===null)return;
+  let r=Number(v);if(!Number.isFinite(r)||r<=0){alert('Sahi rate daalein');return;}
+  ensureWeeklyRates();
+  db.weeklyRates[wk]??={};
+  db.weeklyRates[wk][id]=r;
+  save();renderAll();
+  alert(`✅ Sirf ${weekLabel(wk)} week ka rate ₹${r}/din save ho gaya. Purane weeks bilkul nahi badle.`);
+}
+function editRate(id){
+  let w=db.workers.find(x=>x.id===id);if(!w)return;
+  let v=prompt(`${w.name} ka Default Daily Rate (₹) (sirf naye weeks ke liye):\nPurane weeks ka rate safe rahega.`,w.rate);
+  if(v===null)return;
+  let r=Number(v);if(!Number.isFinite(r)||r<=0){alert('Sahi rate daalein');return;}
+  snapshotExistingWeeksForWorker(id);
+  w.rate=r;
+  save();renderAll();
+  alert(`✅ Default rate ₹${r}/din save ho gaya. Purane weeks ka rate bilkul nahi badla.`);
+}
+function deleteWorker(id){let w=db.workers.find(x=>x.id===id);if(!w)return;if(confirm(`Kya "${w.name}" ko delete karna hai? Iske attendance, payment aur advance records bhi hat jayenge.`)){db.workers=db.workers.filter(x=>x.id!==id);db.advances=db.advances.filter(a=>a.wid!==id);Object.values(db.attendance).forEach(o=>delete o[id]);Object.values(db.overtime).forEach(o=>delete o[id]);Object.values(db.payments).forEach(o=>delete o[id]);ensureWeeklyRates();Object.values(db.weeklyRates).forEach(o=>delete o[id]);save();renderAll();}}
+function setAtt(wid,status){let dk=fmtISO(getDayDate(selDayIdx));lockWeekRateIfUnset(wid,weekKey());db.attendance[dk]??={};db.attendance[dk][wid]=status;save();renderHazri();}
+function addOT(wid){let dk=fmtISO(getDayDate(selDayIdx));lockWeekRateIfUnset(wid,weekKey());db.overtime[dk]??={};let v=prompt('Aaj ka Overtime amount (₹):',db.overtime[dk][wid]||0);if(v===null)return;let n=Number(v);if(!Number.isFinite(n)||n<0){alert('Sahi OT amount daalein');return;}db.overtime[dk][wid]=n;save();renderHazri();}
 function advBalance(wid){return db.advances.filter(a=>a.wid===wid).reduce((s,a)=>s+(a.type==='given'?Number(a.amt): -Number(a.amt)),0);}
 function renderHazri(){
- let sat=getDayDate(5);document.getElementById('weekLabel').textContent=`${fmtShort(curMon)} – ${fmtShort(sat)}`;
+ let wk=weekKey(),sat=getDayDate(5);document.getElementById('weekLabel').textContent=`${fmtShort(curMon)} – ${fmtShort(sat)}`;
  document.getElementById('dayButtons').innerHTML=dayNames.map((dn,i)=>`<button class="day-btn ${i===selDayIdx?'active':''}" onclick="selDayIdx=${i};renderHazri()">${dn}<span>${getDayDate(i).getDate()}</span></button>`).join('');
- let dk=fmtISO(getDayDate(selDayIdx)),dayAtt=db.attendance[dk]||{},dayOT=db.overtime[dk]||{},active=db.workers.filter(w=>w.active);let p=0,h=0,a=0,total=0,totalOT=0;
- document.getElementById('hazriList').innerHTML=active.length?active.map(w=>{let st=dayAtt[w.id]||'',ot=Number(dayOT[w.id]||0);if(st==='P'){p++;total+=Number(w.rate);}else if(st==='H'){h++;total+=Number(w.rate)*.5;}else if(st==='A')a++;if(ot>0){totalOT+=ot;total+=ot;}
- return `<div class="card"><div class="row"><div class="row" style="justify-content:flex-start"><div class="avatar">${esc(w.name.charAt(0).toUpperCase())}</div><div><b>${esc(w.name)}</b><br><span class="muted">₹${w.rate}/din ${ot?`• <b style="color:var(--pri)">OT ₹${ot}</b>`:''}</span></div></div>${st?`<span class="badge ${st==='A'?'badge-no':'badge-ok'}">${st==='P'?'Present':st==='H'?'Half':'Absent'}</span>`:''}</div><div class="att-btns"><button class="btn btn-att ${st==='P'?'P':''}" onclick="setAtt('${w.id}','P')">Full (P)</button><button class="btn btn-att ${st==='H'?'H':''}" onclick="setAtt('${w.id}','H')">Half (H)</button><button class="btn btn-att ${st==='A'?'A':''}" onclick="setAtt('${w.id}','A')">Absent (A)</button><button class="btn btn-out" onclick="addOT('${w.id}')">+OT</button></div></div>`;}).join(''):`<div class="card muted" style="text-align:center;padding:24px">Pehle Backup tab se labour add karein.</div>`;
+ let dk=fmtISO(getDayDate(selDayIdx)),dayAtt=db.attendance[dk]||{},dayOT=db.overtime[dk]||{},wp=db.payments[wk]||{},active=db.workers.filter(w=>w.active);let p=0,h=0,a=0,total=0,totalOT=0;
+ document.getElementById('hazriList').innerHTML=active.length?active.map(w=>{let st=dayAtt[w.id]||'',ot=Number(dayOT[w.id]||0),rate=getRate(w.id,wk),isPaid=!!wp[w.id],customTag=hasCustomWeekRate(w.id,wk)?' <span class="badge badge-ext" style="padding:2px 6px;font-size:10px">Is Week</span>':'';if(st==='P'){p++;total+=rate;}else if(st==='H'){h++;total+=rate*.5;}else if(st==='A')a++;if(ot>0){totalOT+=ot;total+=ot;}
+ return `<div class="card"><div class="row"><div class="row" style="justify-content:flex-start"><div class="avatar">${esc(w.name.charAt(0).toUpperCase())}</div><div><b>${esc(w.name)}</b><br><span class="muted">₹${rate}/din${customTag} ${ot?`• <b style="color:var(--pri)">OT ₹${ot}</b>`:''}</span></div></div><div style="display:flex;align-items:center;gap:6px">${!isPaid?`<button class="btn btn-sm btn-out" onclick="editWeekRate('${w.id}','${wk}')" title="Sirf is week ka rate badlein">₹ Rate</button>`:''}${st?`<span class="badge ${st==='A'?'badge-no':'badge-ok'}">${st==='P'?'Present':st==='H'?'Half':'Absent'}</span>`:''}</div></div><div class="att-btns"><button class="btn btn-att ${st==='P'?'P':''}" onclick="setAtt('${w.id}','P')">Full (P)</button><button class="btn btn-att ${st==='H'?'H':''}" onclick="setAtt('${w.id}','H')">Half (H)</button><button class="btn btn-att ${st==='A'?'A':''}" onclick="setAtt('${w.id}','A')">Absent (A)</button><button class="btn btn-out" onclick="addOT('${w.id}')">+OT</button></div></div>`;}).join(''):`<div class="card muted" style="text-align:center;padding:24px">Pehle Backup tab se labour add karein.</div>`;
  document.getElementById('hazriSummary').innerHTML=`<div class="summary-bar"><div class="sum-pill sum-p"><b>${p}</b>Present</div><div class="sum-pill sum-h"><b>${h}</b>Half</div><div class="sum-pill sum-a"><b>${a}</b>Absent</div></div><div class="card" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);border:0;margin-top:10px;text-align:center"><span class="muted">Aaj (${dayNames[selDayIdx]}) ka Kul Payment</span><h2 style="color:var(--pri-dark);font-size:24px">₹${Math.round(total)}</h2>${totalOT?`<small class="muted">OT ₹${totalOT} shamil hai</small>`:''}</div>`;
 }
 function calcWeek(wid){let full=0,half=0,abs=0,ot=0;for(let i=0;i<6;i++){let dk=fmtISO(getDayDate(i)),st=(db.attendance[dk]||{})[wid];if(st==='P')full++;else if(st==='H')half++;else if(st==='A')abs++;ot+=Number((db.overtime[dk]||{})[wid]||0);}return {full,half,abs,days:full+half*.5,ot};}
 function payWorker(wid){
- let w=db.workers.find(x=>x.id===wid);if(!w)return;let c=calcWeek(wid),gross=Math.round(c.days*w.rate+c.ot),bal=advBalance(wid),due=gross-bal;
- let msg=`${w.name} ka Hisaab:\n• Is hafte ka kaam: ₹${gross}\n${bal>0?'• Purana Advance (katna hai): -₹'+bal:bal<0?'• Pichhla Baaki (dena hai): +₹'+Math.abs(bal):''}\n• Total Dene Yogya: ₹${due}\n\nAsli mein kitna paisa diya (₹)?`;
+ let wk=weekKey(),w=db.workers.find(x=>x.id===wid);if(!w)return;let c=calcWeek(wid),rate=getRate(wid,wk),gross=Math.round(c.days*rate+c.ot),bal=advBalance(wid),due=gross-bal;
+ let msg=`${w.name} ka Hisaab (${weekLabel(wk)}):\n• Rate: ₹${rate}/din × ${c.days} din\n• Is hafte ka kaam: ₹${gross}\n${bal>0?'• Purana Advance (katna hai): -₹'+bal:bal<0?'• Pichhla Baaki (dena hai): +₹'+Math.abs(bal):''}\n• Total Dene Yogya: ₹${due}\n\nAsli mein kitna paisa diya (₹)?`;
  let ans=prompt(msg,Math.max(0,due));if(ans===null)return;let paid=Number(ans);if(!Number.isFinite(paid)||paid<0){alert('Sahi payment amount daalein');return;}paid=Math.round(paid);let mode=prompt('Payment mode (Cash ya UPI):','Cash')||'Cash',diff=paid-due,stamp=Date.now();
- if(bal>0)db.advances.push({id:'a'+stamp+'1',wid,date:fmtISO(new Date()),type:'paid',amt:bal,note:`Advance adjust (${weekKey()})`});
- else if(bal<0)db.advances.push({id:'a'+stamp+'1',wid,date:fmtISO(new Date()),type:'given',amt:Math.abs(bal),note:`Pichhla baaki adjust (${weekKey()})`});
- if(diff>0)db.advances.push({id:'a'+stamp+'2',wid,date:fmtISO(new Date()),type:'given',amt:diff,note:`Extra diya (${weekKey()})`});
- else if(diff<0)db.advances.push({id:'a'+stamp+'2',wid,date:fmtISO(new Date()),type:'paid',amt:Math.abs(diff),note:`Baaki dena (${weekKey()})`});
- db.payments[weekKey()]??={};db.payments[weekKey()][wid]={date:fmtISO(new Date()),rate:w.rate,days:c.days,ot:c.ot,gross,prevBal:bal,net:paid,diff,mode};save();renderAll();
+ if(bal>0)db.advances.push({id:'a'+stamp+'1',wid,date:fmtISO(new Date()),type:'paid',amt:bal,note:`Advance adjust (${wk})`});
+ else if(bal<0)db.advances.push({id:'a'+stamp+'1',wid,date:fmtISO(new Date()),type:'given',amt:Math.abs(bal),note:`Pichhla baaki adjust (${wk})`});
+ if(diff>0)db.advances.push({id:'a'+stamp+'2',wid,date:fmtISO(new Date()),type:'given',amt:diff,note:`Extra diya (${wk})`});
+ else if(diff<0)db.advances.push({id:'a'+stamp+'2',wid,date:fmtISO(new Date()),type:'paid',amt:Math.abs(diff),note:`Baaki dena (${wk})`});
+ ensureWeeklyRates();db.weeklyRates[wk]??={};db.weeklyRates[wk][wid]=rate;
+ db.payments[wk]??={};db.payments[wk][wid]={date:fmtISO(new Date()),rate,days:c.days,ot:c.ot,gross,prevBal:bal,net:paid,diff,mode};save();renderAll();
 }
-function sendWA(wid){let w=db.workers.find(x=>x.id===wid);if(!w)return;let p=(db.payments[weekKey()]||{})[wid],c=calcWeek(wid),bal=advBalance(wid);let msg;if(p){msg=`Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${p.days} din)\nOT: Rs.${p.ot}\nKaam Total: Rs.${p.gross}\nDiya Gaya: Rs.${p.net} (${p.mode})${p.diff>0?'\nExtra Diya (Advance): Rs.'+p.diff:p.diff<0?'\nBaaki Dena Hai: Rs.'+Math.abs(p.diff):''}`;}else{msg=`Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${c.days} din)\nOT: Rs.${c.ot}\nTotal Payable: Rs.${Math.round(c.days*w.rate+c.ot-bal)}`;}let phone=(w.phone||'').replace(/\D/g,'');let url=phone?`https://wa.me/91${phone}?text=${encodeURIComponent(msg)}`:`https://wa.me/?text=${encodeURIComponent(msg)}`;window.open(url,'_blank');}
+function sendWA(wid){let wk=weekKey(),w=db.workers.find(x=>x.id===wid);if(!w)return;let p=(db.payments[wk]||{})[wid],c=calcWeek(wid),rate=p?Number(p.rate):getRate(wid,wk),bal=advBalance(wid);let msg;if(p){msg=`Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${p.days} din)\nRate: Rs.${rate}/din\nOT: Rs.${p.ot}\nKaam Total: Rs.${p.gross}\nDiya Gaya: Rs.${p.net} (${p.mode})${p.diff>0?'\nExtra Diya (Advance): Rs.'+p.diff:p.diff<0?'\nBaaki Dena Hai: Rs.'+Math.abs(p.diff):''}`;}else{msg=`Namaste ${w.name},\nHafta: ${fmtShort(curMon)} - ${fmtShort(getDayDate(5))}\nHazri: ${c.full} Full, ${c.half} Half (${c.days} din)\nRate: Rs.${rate}/din\nOT: Rs.${c.ot}\nTotal Payable: Rs.${Math.round(c.days*rate+c.ot-bal)}`;}let phone=(w.phone||'').replace(/\D/g,'');let url=phone?`https://wa.me/91${phone}?text=${encodeURIComponent(msg)}`:`https://wa.me/?text=${encodeURIComponent(msg)}`;window.open(url,'_blank');}
 function renderPay(){
- let sat=getDayDate(5);document.getElementById('payWeekLabel').textContent=`${fmtShort(curMon)} – ${fmtShort(sat)}`;let wp=db.payments[weekKey()]||{},wkTotal=0,wkPaid=0,wkPending=0;
- let list=db.workers.filter(w=>w.active||wp[w.id]).map(w=>{let c=calcWeek(w.id),p=wp[w.id],bal=advBalance(w.id),gross=p?p.gross:Math.round(c.days*w.rate+c.ot),due=gross-bal;if(p){wkTotal+=p.net;wkPaid+=p.net;}else{wkTotal+=due;wkPending+=due;}
+ let wk=weekKey(),sat=getDayDate(5);document.getElementById('payWeekLabel').textContent=`${fmtShort(curMon)} – ${fmtShort(sat)}`;let wp=db.payments[wk]||{},wkTotal=0,wkPaid=0,wkPending=0;
+ let list=db.workers.filter(w=>w.active||wp[w.id]).map(w=>{let c=calcWeek(w.id),p=wp[w.id],rate=p?Number(p.rate):getRate(w.id,wk),bal=advBalance(w.id),gross=p?p.gross:Math.round(c.days*rate+c.ot),due=gross-bal;if(p){wkTotal+=p.net;wkPaid+=p.net;}else{wkTotal+=due;wkPending+=due;}
  let badge='<span class="badge badge-no">Pending</span>';if(p){badge=p.diff<0?`<span class="badge badge-due">Baaki ₹${Math.abs(p.diff)}</span>`:p.diff>0?`<span class="badge badge-ext">Extra ₹${p.diff}</span>`:`<span class="badge badge-ok">Paid ✅ (${esc(p.mode)})</span>`;}
+ let customTag=!p&&hasCustomWeekRate(w.id,wk)?' <span class="badge badge-ext" style="padding:2px 6px;font-size:10px">Is Week</span>':'';
  let hint=!p&&bal<0?`<br><b style="color:#c2410c">+ Pichhla Baaki: ₹${Math.abs(bal)}</b>`:!p&&bal>0?`<br><b style="color:var(--pri)">- Purana Advance: ₹${bal}</b>`:'';
- return `<div class="card"><div class="row"><div class="row" style="justify-content:flex-start"><div class="avatar">${esc(w.name.charAt(0).toUpperCase())}</div><b>${esc(w.name)}</b></div>${badge}</div><p class="muted" style="margin:10px 0 8px">${c.full} Full, ${c.half} Half, ${c.abs} Abs (${c.days} din) • Rate ₹${w.rate} • OT ₹${c.ot}${hint}</p><div class="row" style="padding-top:8px;border-top:1px solid #f1f5f9"><b style="font-size:18px">₹${p?p.net:due}</b><div style="display:flex;gap:6px"><button class="btn btn-wa" onclick="sendWA('${w.id}')">WA</button>${!p?`<button class="btn btn-grn" onclick="payWorker('${w.id}')">Pay</button>`:''}</div></div></div>`;}).join('')||'<div class="card muted">Koi worker nahi hai.</div>';
- document.getElementById('paySummaryCard').innerHTML=`<div class="card" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);border:0;text-align:center"><span class="muted">Is Hafte ka Kul Payment</span><h2 style="color:var(--pri-dark);font-size:26px">₹${wkTotal}</h2><div class="row" style="border-top:1px solid #2563eb2e;padding-top:8px;font-size:13px"><span style="color:var(--grn)">Paid: ₹${wkPaid}</span><span style="color:var(--red)">Pending: ₹${wkPending}</span></div></div>`;document.getElementById('payList').innerHTML=list;
+ return `<div class="card"><div class="row"><div class="row" style="justify-content:flex-start"><div class="avatar">${esc(w.name.charAt(0).toUpperCase())}</div><b>${esc(w.name)}</b></div>${badge}</div><p class="muted" style="margin:10px 0 8px">${c.full} Full, ${c.half} Half, ${c.abs} Abs (${c.days} din) • Rate ₹${rate}${customTag} • OT ₹${c.ot}${hint}</p><div class="row" style="padding-top:8px;border-top:1px solid #f1f5f9"><b style="font-size:18px">₹${p?p.net:due}</b><div style="display:flex;gap:6px">${!p?`<button class="btn btn-sm btn-out" onclick="editWeekRate('${w.id}','${wk}')">✏️ Rate</button>`:''}<button class="btn btn-wa" onclick="sendWA('${w.id}')">WA</button>${!p?`<button class="btn btn-grn" onclick="payWorker('${w.id}')">Pay</button>`:''}</div></div></div>`;}).join('')||'<div class="card muted">Koi worker nahi hai.</div>';
+ document.getElementById('paySummaryCard').innerHTML=`<div class="card" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);border:0;text-align:center"><span class="muted">Is Hafte ka Kul Payment</span><h2 style="color:var(--pri-dark);font-size:26px">₹${wkTotal}</h2><div class="row" style="border-top:1px solid #2563eb2e;padding-top:8px;font-size:13px"><span style="color:var(--grn)">Paid: ₹${wkPaid}</span><span style="color:var(--red)">Pending: ₹${wkPending}</span></div><small class="muted" style="display:block;margin-top:6px">✏️ Rate button se sirf isi week ka rate change hoga</small></div>`;document.getElementById('payList').innerHTML=list;
 }
 function addAdv(wid,type){let amt=Number(prompt(type==='given'?'Kitna Advance / Extra diya (₹):':'Kitna jama hua / aapko dena hai (₹):'));if(!Number.isFinite(amt)||amt<=0)return;let note=prompt('Remark / Note (optional):','')||(type==='given'?'Advance diya':'Jama / Baaki');db.advances.push({id:'a'+Date.now(),wid,date:fmtISO(new Date()),type,amt,note});save();renderAll();}
 function renderAdv(){let total=0;let html=db.workers.map(w=>{let bal=advBalance(w.id);total+=bal;let hist=db.advances.filter(a=>a.wid===w.id).slice().reverse().slice(0,6),label=bal>0?`Lena hai: ₹${bal}`:bal<0?`Dena hai: ₹${Math.abs(bal)}`:'Hisab Clear ₹0',color=bal>0?'var(--pri)':bal<0?'var(--red)':'var(--grn)';return `<div class="card"><div class="row"><div class="row" style="justify-content:flex-start"><div class="avatar">${esc(w.name.charAt(0).toUpperCase())}</div><b>${esc(w.name)}</b></div><b style="color:${color};font-size:14px">${label}</b></div><div class="row" style="margin-top:10px"><button class="btn btn-red" style="flex:1" onclick="addAdv('${w.id}','given')">➖ Extra/Adv Diya</button><button class="btn btn-grn" style="flex:1" onclick="addAdv('${w.id}','paid')">➕ Jama/Baaki</button></div>${hist.length?`<div style="margin-top:10px;border-top:1px solid #f1f5f9;padding-top:4px">${hist.map(a=>`<div class="hist-item row"><span>${esc(a.date)} • ${esc(a.note)}</span><b style="color:${a.type==='given'?'var(--red)':'var(--grn)'}">${a.type==='given'?'-':'+'}₹${a.amt}</b></div>`).join('')}</div>`:''}</div>`;}).join('');document.getElementById('totalAdvBal').textContent=`₹${total}`;document.getElementById('advList').innerHTML=html||'<div class="card muted">Koi worker nahi hai.</div>';}
 function renderReport(){let el=document.getElementById('repMonth');if(!el.value)el.value=fmtISO(new Date()).slice(0,7);let ym=el.value,paid=0,ot=0,map={};Object.values(db.payments).forEach(week=>Object.entries(week).forEach(([wid,p])=>{if((p.date||'').startsWith(ym)){paid+=Number(p.net)||0;ot+=Number(p.ot)||0;map[wid]=(map[wid]||0)+(Number(p.net)||0);}}));let ag=0,ap=0;db.advances.forEach(a=>{if((a.date||'').startsWith(ym)){if(a.type==='given')ag+=Number(a.amt)||0;else ap+=Number(a.amt)||0;}});document.getElementById('repStats').innerHTML=`<div class="stat"><span>Kul Payment (${ym})</span><h3>₹${paid}</h3></div><div class="stat"><span>Total Overtime</span><h3>₹${ot}</h3></div><div class="stat"><span>Advance / Extra Diya</span><h3>₹${ag}</h3></div><div class="stat"><span>Advance Jama / Baaki</span><h3>₹${ap}</h3></div>`;document.getElementById('repWorkerList').innerHTML=Object.keys(map).length?Object.entries(map).map(([id,amt])=>{let w=db.workers.find(x=>x.id===id);return `<div class="hist-item row"><span>${esc(w?w.name:'Worker')}</span><b>₹${amt}</b></div>`;}).join(''):'<p class="muted">Is mahine koi payment record nahi hai.</p>';}
 function downloadBlob(blob,fileName){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fileName;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(url);},1500);}
-function exportCSV(){let ym=document.getElementById('repMonth').value||fmtISO(new Date()).slice(0,7),rows=[['Date','Worker','Days','Overtime','Gross','NetPaid','Mode']];Object.values(db.payments).forEach(week=>Object.entries(week).forEach(([wid,p])=>{if((p.date||'').startsWith(ym)){let w=db.workers.find(x=>x.id===wid);rows.push([p.date,w?w.name:wid,p.days,p.ot,p.gross,p.net,p.mode]);}}));const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');downloadBlob(new Blob([csv],{type:'text/csv;charset=utf-8'}),`labour_report_${ym}.csv`);}
+function exportCSV(){let ym=document.getElementById('repMonth').value||fmtISO(new Date()).slice(0,7),rows=[['Date','Worker','Days','Rate','Overtime','Gross','NetPaid','Mode']];Object.values(db.payments).forEach(week=>Object.entries(week).forEach(([wid,p])=>{if((p.date||'').startsWith(ym)){let w=db.workers.find(x=>x.id===wid);rows.push([p.date,w?w.name:wid,p.days,p.rate,p.ot,p.gross,p.net,p.mode]);}}));const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');downloadBlob(new Blob([csv],{type:'text/csv;charset=utf-8'}),`labour_report_${ym}.csv`);}
 async function saveBackupFile(fileName,blob){
  // Use the browser's native save picker when available (secure contexts only).
  if(window.isSecureContext&&typeof window.showSaveFilePicker==='function'){
@@ -153,16 +211,17 @@ async function exportExcelBackup(){
   if(typeof XLSX==='undefined'){await loadXLSX();}
   const wb=XLSX.utils.book_new(),names=Object.fromEntries(db.workers.map(w=>[w.id,w.name]));
   const addSheet=(rows,name)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{Info:'No data'}]),name);
-  addSheet(db.workers.map(w=>({Naam:w.name,Rate:w.rate,Phone:w.phone||'',Status:w.active?'Active':'Inactive'})),'Workers');
+  addSheet(db.workers.map(w=>({Naam:w.name,DefaultRate:w.rate,Phone:w.phone||'',Status:w.active?'Active':'Inactive'})),'Workers');
+  const wr=[];ensureWeeklyRates();Object.entries(db.weeklyRates).forEach(([wk,obj])=>Object.entries(obj).forEach(([wid,r])=>wr.push({WeekStart:wk,Worker:names[wid]||wid,Rate:r})));addSheet(wr,'WeeklyRates');
   const att=[];Object.entries(db.attendance).forEach(([date,obj])=>Object.entries(obj).forEach(([wid,st])=>att.push({Date:date,Worker:names[wid]||wid,Hazri:st,Overtime:(db.overtime[date]||{})[wid]||0})));addSheet(att,'Attendance');
-  const pays=[];Object.values(db.payments).forEach(week=>Object.entries(week).forEach(([wid,p])=>pays.push({Date:p.date,Worker:names[wid]||wid,Days:p.days,Rate:p.rate,OT:p.ot,Gross:p.gross,NetPaid:p.net,Mode:p.mode})));addSheet(pays,'Payments');
+  const pays=[];Object.entries(db.payments).forEach(([wk,week])=>Object.entries(week).forEach(([wid,p])=>pays.push({WeekStart:wk,Date:p.date,Worker:names[wid]||wid,Days:p.days,Rate:p.rate,OT:p.ot,Gross:p.gross,NetPaid:p.net,Mode:p.mode})));addSheet(pays,'Payments');
   addSheet(db.advances.map(a=>({Date:a.date,Worker:names[a.wid]||a.wid,Type:a.type==='given'?'Diya (Advance/Extra)':'Jama/Baaki',Amount:a.amt,Note:a.note||''})),'Advances');
   const out=XLSX.write(wb,{bookType:'xlsx',type:'array'}),blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});await saveBackupFile(`Labour_Excel_${fmtISO(new Date())}.xlsx`,blob);
  }catch(e){alert('Excel Backup Error: '+(e.message||e));}
 }
 function loadXLSX(){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=()=>typeof XLSX!=='undefined'?resolve():reject(new Error('Excel library load nahi hui'));s.onerror=()=>reject(new Error('Internet/library load nahi hui. Internet ON karke dobara try karein.'));document.head.appendChild(s);});}
-function restoreBackup(e){const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const x=JSON.parse(reader.result);if(!x||!Array.isArray(x.workers)||!x.attendance||typeof x.attendance!=='object'||!x.payments||typeof x.payments!=='object'||!Array.isArray(x.advances))throw new Error('Invalid backup');const restored={workers:x.workers,attendance:x.attendance,overtime:x.overtime||{},payments:x.payments,advances:x.advances};if(!confirm('Current data backup file ke data se replace hoga. Kya aapne current data ka backup bana liya hai? Restore karein?'))return;db=restored;if(save()){renderAll();alert('✅ Backup successfully restore ho gaya!');}}catch(err){alert('❌ Galat ya corrupt JSON backup file.');}finally{e.target.value='';}};reader.onerror=()=>{alert('File read nahi ho payi.');e.target.value='';};reader.readAsText(file);}
-function renderSet(){document.getElementById('workerManageList').innerHTML=db.workers.map(w=>`<div class="hist-item row"><div class="row" style="justify-content:flex-start;min-width:0"><div class="avatar">${esc(w.name.charAt(0).toUpperCase())}</div><div><b>${esc(w.name)}</b><br><span class="muted">₹${w.rate}/din ${w.phone?'• '+esc(w.phone):''}</span></div></div><div style="display:flex;gap:5px;flex-shrink:0"><button class="btn btn-sm btn-pri" onclick="editRate('${w.id}')">✏️</button><button class="btn btn-sm ${w.active?'btn-out':'btn-grn'}" onclick="toggleWorker('${w.id}')">${w.active?'Inactive':'Active'}</button><button class="btn btn-sm btn-red" onclick="deleteWorker('${w.id}')">🗑️</button></div></div>`).join('')||'<p class="muted">Abhi koi labour add nahi hai.</p>';}
+function restoreBackup(e){const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const x=JSON.parse(reader.result);if(!x||!Array.isArray(x.workers)||!x.attendance||typeof x.attendance!=='object'||!x.payments||typeof x.payments!=='object'||!Array.isArray(x.advances))throw new Error('Invalid backup');const restored={workers:x.workers,attendance:x.attendance,overtime:x.overtime||{},payments:x.payments,advances:x.advances,weeklyRates:(x.weeklyRates&&typeof x.weeklyRates==='object')?x.weeklyRates:{}};if(!confirm('Current data backup file ke data se replace hoga. Kya aapne current data ka backup bana liya hai? Restore karein?'))return;db=restored;if(save()){renderAll();alert('✅ Backup successfully restore ho gaya!');}}catch(err){alert('❌ Galat ya corrupt JSON backup file.');}finally{e.target.value='';}};reader.onerror=()=>{alert('File read nahi ho payi.');e.target.value='';};reader.readAsText(file);}
+function renderSet(){document.getElementById('workerManageList').innerHTML=db.workers.map(w=>`<div class="hist-item row"><div class="row" style="justify-content:flex-start;min-width:0"><div class="avatar">${esc(w.name.charAt(0).toUpperCase())}</div><div><b>${esc(w.name)}</b><br><span class="muted">Default ₹${w.rate}/din ${w.phone?'• '+esc(w.phone):''}</span></div></div><div style="display:flex;gap:5px;flex-shrink:0"><button class="btn btn-sm btn-pri" onclick="editRate('${w.id}')" title="Naye weeks ka default rate badlein">✏️</button><button class="btn btn-sm ${w.active?'btn-out':'btn-grn'}" onclick="toggleWorker('${w.id}')">${w.active?'Inactive':'Active'}</button><button class="btn btn-sm btn-red" onclick="deleteWorker('${w.id}')">🗑️</button></div></div>`).join('')||'<p class="muted">Abhi koi labour add nahi hai.</p>';}
 function renderAll(){renderHazri();renderPay();renderAdv();renderReport();renderSet();}
 renderAll();
 </script>
